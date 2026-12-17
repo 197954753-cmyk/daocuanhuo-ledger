@@ -444,6 +444,21 @@ def apply_confirmed_field_corrections(sheet_name, current, row, columns):
         warning = "原表经销商与门店填写颠倒，已按确认结果调整。"
         if warning not in current["dataWarnings"]:
             current["dataWarnings"].append(warning)
+    # 2026-12-17 大哥确认：西和县苏栋百货副食店是门店，原表误填入“窜货经销商”栏。
+    # 该行与 序号14（同文号 JHJGQ/2026-05、同负责人赵建雄）归属同一经销商，修正经销商为“陇南林明辉商贸公司”。
+    if (
+        sheet_name == "省内公司星级规劝"
+        and clean(current.get("sequence")) == "15"
+        and compact_merchant(current.get("dealerName")) == "西和县苏栋百货副食店"
+    ):
+        corrected_dealer = "陇南林明辉商贸公司"
+        if columns.get("dealer"):
+            row[columns["dealer"] - 1] = corrected_dealer
+        current["dealerName"] = corrected_dealer
+        current["dataWarnings"] = list(current.get("dataWarnings") or [])
+        warning = "原表窜货经销商栏误填为门店“西和县苏栋百货副食店”，已按同文号、同负责人归属修正为经销商“陇南林明辉商贸公司”；该门店保留为下线门店对象。"
+        if warning not in current["dataWarnings"]:
+            current["dataWarnings"].append(warning)
 
 
 def apply_special_usage(current):
@@ -685,7 +700,7 @@ def resolve_dealer_entities(cases):
             canonical = canonical_by_node.get(
                 (case["company"], case["calculationUnit"], dealer), dealer
             )
-        case["originalDealerName"] = case.get("dealerName")
+        case["originalDealerName"] = compact_merchant(case.get("dealerName"))
         case["dealerName"] = canonical
         info = entity_info.get(canonical)
         if info:
