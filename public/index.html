@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0c2f24">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="format-detection" content="telephone=no">
+<title>倒窜货处理台账 · 市场督察部</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<!-- 登录 -->
+<section id="login-view" class="login-screen">
+  <div class="login-deco" aria-hidden="true"></div>
+  <div class="login-box">
+    <div class="crest" aria-hidden="true">
+      <svg viewBox="0 0 64 64" width="52" height="52" fill="none">
+        <circle cx="32" cy="32" r="30" stroke="#c9a961" stroke-width="1.2"/>
+        <circle cx="32" cy="32" r="25.5" stroke="#c9a961" stroke-width="0.6" opacity="0.6"/>
+        <path d="M32 12 L50 32 L32 52 L14 32 Z" stroke="#c9a961" stroke-width="0.8" opacity="0.55"/>
+        <text x="32" y="40" text-anchor="middle" font-size="22" fill="#e3c98a" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-weight="600">徽</text>
+      </svg>
+    </div>
+    <p class="login-org">金徽酒股份有限公司 · 市场督察部</p>
+    <h1 class="login-title">倒窜货处理台账</h1>
+    <p class="login-sub">2026 年度 · 内部资料 · 凭密码查阅</p>
+    <form id="login-form" autocomplete="off">
+      <div class="login-field">
+        <input id="login-password" type="password" placeholder="请输入查阅密码" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="查阅密码">
+        <button type="submit" id="login-submit">进入台账</button>
+      </div>
+      <p id="login-error" class="login-error" role="alert"></p>
+    </form>
+    <div class="login-foot">
+      <span>数据经 AES-256-GCM 加密存储</span>
+      <span>仅限督察工作使用，请勿外传</span>
+    </div>
+  </div>
+</section>
+
+<!-- 主体 -->
+<div id="app-view" class="app" hidden>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 32 32" width="28" height="28" fill="none">
+            <rect x="1" y="1" width="30" height="30" rx="6" stroke="#c9a961" stroke-width="1.2"/>
+            <text x="16" y="22" text-anchor="middle" font-size="16" fill="#e3c98a" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-weight="600">徽</text>
+          </svg>
+        </span>
+        <div class="brand-text">
+          <span class="brand-dept">市场督察部工作台账</span>
+          <strong class="brand-title">倒窜货处理台账</strong>
+        </div>
+      </div>
+      <div class="topbar-right">
+        <div class="year-switch" id="year-switch" role="tablist" aria-label="年度"></div>
+        <button id="lock-btn" class="lock-btn" type="button" title="锁定并退出">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4.5" y="10.5" width="15" height="10" rx="2"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/></svg>
+          <span>锁定</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <section class="hero" id="hero">
+    <div class="container hero-inner">
+      <div class="hero-head">
+        <div>
+          <p class="hero-eyebrow" id="hero-eyebrow">2026 年度 · 管理台账</p>
+          <h1 class="hero-title" id="hero-title">倒窜货处理总览</h1>
+        </div>
+        <p class="hero-meta" id="hero-meta"></p>
+      </div>
+      <div class="hero-band" id="hero-band"></div>
+    </div>
+  </section>
+
+  <nav class="tabs" id="tabs" aria-label="台账视图">
+    <div class="container tabs-inner">
+      <button class="tab is-active" data-tab="cases" type="button">案件台账</button>
+      <button class="tab" data-tab="people" type="button">对象累计</button>
+      <button class="tab" data-tab="calc" type="button">累计认定与推算</button>
+      <button class="tab" data-tab="policy" type="button">制度依据</button>
+    </div>
+  </nav>
+
+  <main class="container main" id="main">
+    <!-- 年度空态 -->
+    <section id="year-empty" class="empty-year" hidden>
+      <div class="empty-year-card">
+        <span class="empty-year-tag" id="empty-year-tag">2027 年度</span>
+        <h2>本年度台账尚未录入</h2>
+        <p>新年度从空台账开始记录，累计次数、累计箱数与处罚档位均按自然年度重新核算，不继承上一年度记录。</p>
+        <p class="muted">后续依据处罚、规劝、整改处理文件提取补入后，本页自动更新，访问地址保持不变。</p>
+      </div>
+    </section>
+
+    <!-- 案件台账 -->
+    <section id="tab-cases" class="tab-panel">
+      <div class="filter-card" role="search">
+        <div class="filter-row">
+          <label class="field">
+            <span>公司</span>
+            <select id="f-company"></select>
+          </label>
+          <label class="field" id="f-unit-wrap" hidden>
+            <span>事业部</span>
+            <select id="f-unit"></select>
+          </label>
+          <label class="field">
+            <span>角色</span>
+            <select id="f-role"></select>
+          </label>
+          <label class="field field-wide">
+            <span>对象</span>
+            <select id="f-person"></select>
+          </label>
+          <label class="field">
+            <span>专项类型</span>
+            <select id="f-special"></select>
+          </label>
+          <label class="field field-grow">
+            <span>关键词</span>
+            <input id="f-q" type="search" placeholder="文号 / 商号 / 旧商号 / 负责人 / 门店 / 业务员 / 产品 / 区域" autocomplete="off">
+          </label>
+        </div>
+        <div class="filter-row filter-row-2">
+          <div class="seg" id="f-kind" role="group" aria-label="处理类型"></div>
+          <div class="filter-summary">
+            <span id="cases-count" class="count-text"></span>
+            <button id="f-reset" class="link-btn" type="button">重置筛选</button>
+          </div>
+        </div>
+      </div>
+      <div id="cases-list"></div>
+      <div id="cases-pager" class="pager"></div>
+    </section>
+
+    <!-- 对象累计 -->
+    <section id="tab-people" class="tab-panel" hidden>
+      <div class="filter-card">
+        <div class="filter-row">
+          <div class="seg" id="p-role" role="group" aria-label="对象角色"></div>
+          <label class="field">
+            <span>事业部</span>
+            <select id="p-unit"></select>
+          </label>
+          <label class="field field-grow">
+            <span>搜索对象</span>
+            <input id="p-q" type="search" placeholder="商号 / 曾用商号 / 门店 / 姓名 / 负责人" autocomplete="off">
+          </label>
+          <label class="field">
+            <span>排序</span>
+            <select id="p-sort">
+              <option value="count">累计次数 ↓</option>
+              <option value="qty">累计数量 ↓</option>
+              <option value="recent">最近记录 ↓</option>
+              <option value="name">名称 A→Z</option>
+            </select>
+          </label>
+        </div>
+        <div class="filter-summary filter-summary-2">
+          <span id="people-count" class="count-text"></span>
+          <span class="hint-text">同一对象累计按事业部独立计算；负责人、曾用商号保留为别名，不单独作为对象。</span>
+        </div>
+      </div>
+      <div id="people-list"></div>
+      <div id="people-pager" class="pager"></div>
+    </section>
+
+    <!-- 累计认定与推算 -->
+    <section id="tab-calc" class="tab-panel" hidden>
+      <div class="calc-grid">
+        <article class="panel">
+          <header class="panel-head">
+            <div>
+              <p class="panel-eyebrow">第七条 · 年度累计认定</p>
+              <h2>本次查收，按处罚还是按整改？</h2>
+            </div>
+          </header>
+          <p class="panel-desc">年度内同一经销商或门店、同一产品线，倒窜货达到 <b>3 次及以上</b>，或累计数量达到 <b>5 箱及以上</b>，认定违反倒窜货管理规定，按处罚文件处理；未达到的按整改处理。系统自动汇总本年度该对象已登记的记录进行判定。</p>
+          <div class="form-grid">
+            <label class="field">
+              <span>对象类型</span>
+              <select id="c-kind"></select>
+            </label>
+            <label class="field field-wide">
+              <span>对象</span>
+              <select id="c-person"></select>
+            </label>
+            <label class="field">
+              <span>事业部 / 产品线</span>
+              <select id="c-unit"></select>
+            </label>
+            <label class="field" id="c-manual-wrap" hidden>
+              <span>手动对象名称</span>
+              <input id="c-manual" type="text" placeholder="如：XX商贸有限公司" autocomplete="off">
+            </label>
+            <label class="field">
+              <span>本次查收数量（箱）</span>
+              <input id="c-qty" type="number" min="0" step="0.5" value="2" inputmode="decimal">
+            </label>
+            <div class="field field-action">
+              <span>&nbsp;</span>
+              <button id="c-run" class="btn-primary" type="button">开始核算</button>
+            </div>
+          </div>
+          <div id="c-result" class="result-slot"></div>
+        </article>
+
+        <article class="panel">
+          <header class="panel-head">
+            <div>
+              <p class="panel-eyebrow">《倒窜货管理办法》</p>
+              <h2>累计处罚档位推算</h2>
+            </div>
+          </header>
+          <p class="panel-desc">选择场景并输入本年度第几次发生，查看对应的处理档位；支持经销商、签约门店、业务员、大区经理及费用支持类场景。</p>
+          <div class="form-grid">
+            <label class="field field-wide">
+              <span>适用场景</span>
+              <select id="r-scenario"></select>
+            </label>
+            <label class="field">
+              <span>本年度第几次</span>
+              <input id="r-count" type="number" min="1" step="1" value="1" inputmode="numeric">
+            </label>
+            <div class="field" id="r-rate-wrap" hidden>
+              <span>异地开瓶率</span>
+              <div class="radio-row">
+                <label><input type="radio" name="r-rate" value="below" checked> 低于 30%</label>
+                <label><input type="radio" name="r-rate" value="atleast"> 达到 30% 及以上</label>
+              </div>
+            </div>
+            <div class="field field-action">
+              <span>&nbsp;</span>
+              <button id="r-run" class="btn-primary" type="button">查看档位</button>
+            </div>
+          </div>
+          <div id="r-result" class="result-slot"></div>
+        </article>
+      </div>
+    </section>
+
+    <!-- 制度依据 -->
+    <section id="tab-policy" class="tab-panel" hidden>
+      <div id="policy-content"></div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="container footer-inner">
+      <span id="footer-source"></span>
+      <span>数据为内部管理台账，推算结果仅作制度辅助，最终处理以审批文件为准。</span>
+    </div>
+  </footer>
+</div>
+
+<!-- 对象详情抽屉 -->
+<div id="drawer-mask" class="drawer-mask" hidden></div>
+<aside id="drawer" class="drawer" aria-hidden="true">
+  <div class="drawer-head">
+    <div>
+      <p class="drawer-eyebrow" id="d-role"></p>
+      <h2 id="d-name"></h2>
+    </div>
+    <button id="d-close" class="icon-btn" type="button" aria-label="关闭">
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+    </button>
+  </div>
+  <div class="drawer-body" id="drawer-body"></div>
+</aside>
+
+<!-- 轻提示 -->
+<div id="toast" class="toast" hidden></div>
+
+<script src="pako.min.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

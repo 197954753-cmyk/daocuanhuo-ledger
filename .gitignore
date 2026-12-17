@@ -1,0 +1,11 @@
+.venv/
+.venv*
+build/
+.test/
+node_modules/
+.env.local
+*.xlsx
+*.json.bak
+__pycache__/
+*.pyc
+.DS_Store
