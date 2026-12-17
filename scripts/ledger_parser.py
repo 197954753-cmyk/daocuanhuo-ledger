@@ -71,6 +71,25 @@ CONFIRMED_DEALER_SEPARATE = {
     frozenset(("临潭县玉恒商贸有限公司", "临潭县吉福批发部")),
 }
 
+# 2026-12-17 大哥确认：兰州与甘谷是两家经销商，仅同名/近名，不得按商号相似或负责人亲属关系合并。
+# 兰州：甘肃国鑫盛商贸有限责任公司（负责人 曹茂景）；甘谷：甘谷县鑫盛商贸有限公司（负责人 蒲祥全、蒲小强，二人为父子）。
+CONFIRMED_DEALER_GROUPS = {
+    "甘肃国鑫盛商贸有限责任公司": [
+        "甘肃国鑫盛商贸有限责任公司",
+        "甘肃国鑫盛有限责任公司",
+        "甘肃国鑫盛商贸有限公司",
+    ],
+    "甘谷县鑫盛商贸有限公司": [
+        "甘谷县鑫盛商贸有限公司",
+        "鑫盛商贸有限公司",
+    ],
+}
+_DEALER_GROUP_OF = {
+    name: canonical
+    for canonical, members in CONFIRMED_DEALER_GROUPS.items()
+    for name in members
+}
+
 CROSS_POLICY = {
     "name": "倒窜货管理办法",
     "documentNumber": "金徽酒股份〔2026〕196号",
@@ -548,9 +567,20 @@ def resolve_dealer_entities(cases):
         def union(left, right):
             if same_confirmed_separate(left, right):
                 return
+            group_left = _DEALER_GROUP_OF.get(left)
+            group_right = _DEALER_GROUP_OF.get(right)
+            if group_left or group_right:
+                # 人工确认的分组：组内可合并，跨组或与组外一律不自动合并
+                if not (group_left and group_right and group_left == group_right):
+                    return
             root_left, root_right = find(left), find(right)
             if root_left != root_right:
                 parent[root_right] = root_left
+
+        for group_members in CONFIRMED_DEALER_GROUPS.values():
+            present = [name for name in group_members if name in parent]
+            for other in present[1:]:
+                union(present[0], other)
 
         owner_to_names = defaultdict(list)
         for name in names:
@@ -586,8 +616,13 @@ def resolve_dealer_entities(cases):
                 ) else 0
                 return (variants[name], legal, len(name), name)
 
+            pinned = sorted(
+                {_DEALER_GROUP_OF[name] for name in cluster if name in _DEALER_GROUP_OF}
+            )
             canonical = (
-                Counter(preferred).most_common(1)[0][0]
+                pinned[0]
+                if pinned
+                else Counter(preferred).most_common(1)[0][0]
                 if preferred
                 else max(cluster, key=score)
             )
