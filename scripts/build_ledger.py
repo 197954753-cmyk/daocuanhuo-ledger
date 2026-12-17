@@ -40,6 +40,11 @@ def norm_name(value: str) -> str:
     return re.sub(r"\s+", "", str(value or ""))
 
 
+def squash(value: str) -> str:
+    """名称/商号展示用：删除全部空白（含换行、全角空格、不换行空格）。"""
+    return re.sub(r"[\s\u3000\u00a0]+", "", str(value or ""))
+
+
 def compact_case(case: dict) -> dict | None:
     """把解析结果压成前端消费的精简案件。"""
     return case
@@ -55,10 +60,10 @@ def build_payload(workbook: str) -> dict:
         key = (role, norm_name(person["name"]))
         if key not in people_by_key:
             people_by_key[key] = {
-                "n": person["name"],
+                "n": squash(person["name"]),
                 "r": role,
-                "al": list(person.get("aliases") or []),
-                "ow": list(person.get("ownerNames") or []),
+                "al": [squash(x) for x in (person.get("aliases") or [])],
+                "ow": [squash(x) for x in (person.get("ownerNames") or [])],
                 "cs": [],
             }
 
@@ -67,16 +72,16 @@ def build_payload(workbook: str) -> dict:
     person_case_index: dict[tuple[str, str], list[int]] = {}
     for case in raw["cases"]:
         idx = len(cases)
-        dealer = case.get("dealerName") or ""
-        owner = case.get("ownerName") or ""
-        orig_dealer = case.get("originalDealerName") or ""
-        orig_owner = case.get("originalOwnerName") or ""
+        dealer = squash(case.get("dealerName") or "")
+        owner = squash(case.get("ownerName") or "")
+        orig_dealer = squash(case.get("originalDealerName") or "")
+        orig_owner = squash(case.get("originalOwnerName") or "")
         per_items = []
         for person in case.get("persons") or []:
             role = person["roleCategory"]
             key = (role, norm_name(person["name"]))
             canon = people_by_key.get(key)
-            name = canon["n"] if canon else person["name"]
+            name = canon["n"] if canon else squash(person["name"])
             per_items.append([name, role, person.get("result") or ""])
             if canon is not None:
                 person_case_index.setdefault(key, []).append(idx)
@@ -94,12 +99,12 @@ def build_payload(workbook: str) -> dict:
             "tr": case.get("targetRegion") or "",
             "dn": dealer,
             "on": owner,
-            "sn": case.get("storeName") or "",
-            "st": case.get("storeType") or "",
+            "sn": squash(case.get("storeName") or ""),
+            "st": squash(case.get("storeType") or ""),
             "ol": case.get("occurrenceLabel") or "",
             "q": round(float(case.get("quantityTotal") or 0), 2),
             "p": [
-                [p.get("name") or "", round(float(p.get("quantity") or 0), 2)]
+                [squash(p.get("name") or ""), round(float(p.get("quantity") or 0), 2)]
                 for p in (case.get("products") or [])
             ],
             "per": per_items,
@@ -108,7 +113,7 @@ def build_payload(workbook: str) -> dict:
         }
         aliases = case.get("dealerAliases") or []
         if aliases:
-            item["da"] = list(dict.fromkeys(aliases))
+            item["da"] = list(dict.fromkeys(squash(x) for x in aliases))
         if orig_dealer and orig_dealer != dealer:
             item["od"] = orig_dealer
         if orig_owner and orig_owner != owner:
@@ -118,7 +123,7 @@ def build_payload(workbook: str) -> dict:
         if case.get("specialSubtype"):
             item["sps"] = case["specialSubtype"]
         if case.get("specialRecipient"):
-            item["spr"] = case["specialRecipient"]
+            item["spr"] = squash(case["specialRecipient"])
         if case.get("dealerSelfSale"):
             item["self"] = 1
         if case.get("remark"):
@@ -126,7 +131,7 @@ def build_payload(workbook: str) -> dict:
         if case.get("dataWarnings"):
             item["w"] = list(case["dataWarnings"])
         if case.get("originalStoreName"):
-            item["osn"] = case["originalStoreName"]
+            item["osn"] = squash(case["originalStoreName"])
         cases.append(item)
 
     # 数据修订：门店栏为 "/" 的经销商自销记录，不应生成门店对象（用户确认口径）

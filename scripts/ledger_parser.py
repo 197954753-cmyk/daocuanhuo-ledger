@@ -917,7 +917,7 @@ def finalize_persons(case, row, columns):
 
 
 def add_product(case, product, quantity, sheet_product_line):
-    product_text = clean(product)
+    product_text = re.sub(r"[\s\u3000\u00a0]+", "", clean(product))
     quantity_value = numeric_value(quantity)
     if not product_text and not quantity_value:
         return
