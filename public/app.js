@@ -385,19 +385,19 @@
         counts.set(key, (counts.get(key) || 0) + 1);
       });
     });
-    const arr = Array.from(counts.entries()).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'zh-CN'));
+    const arr = Array.from(counts.keys()).sort((a, b) => a.localeCompare(b, 'zh-CN'));
     let html = `<option value="">全部对象</option>`;
     if (f.role) {
-      arr.forEach(([key, n]) => {
-        html += `<option value="${esc(key)}">${esc(splitKey(key)[1])}（${n} 次）</option>`;
+      arr.forEach((key) => {
+        html += `<option value="${esc(key)}">${esc(splitKey(key)[1])}</option>`;
       });
     } else {
       ROLE_ORDER.forEach((role) => {
-        const rows = arr.filter(([k]) => splitKey(k)[0] === role);
+        const rows = arr.filter((k) => splitKey(k)[0] === role);
         if (!rows.length) return;
         html += `<optgroup label="${esc(roleLabel(role))}">`;
-        rows.forEach(([key, n]) => {
-          html += `<option value="${esc(key)}">${esc(splitKey(key)[1])}（${n} 次）</option>`;
+        rows.forEach((key) => {
+          html += `<option value="${esc(key)}">${esc(splitKey(key)[1])}</option>`;
         });
         html += `</optgroup>`;
       });
