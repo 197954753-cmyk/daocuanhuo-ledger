@@ -7,6 +7,10 @@
   const ROLE_ORDER = ['dealer', 'store', 'salesperson', 'regional_manager'];
   const PAGE_CASES = 20;
   const PAGE_PEOPLE = 30;
+  const V_ROLE_ORDER = ['dealer', 'regional_manager', 'salesperson', 'management', 'executive', 'other'];
+  const LEVEL_LABELS = { 1: '通报批评', 2: '书面警告', 3: '降职（级）、降薪', 4: '辞退' };
+  const PAGE_VCASES = 15;
+  const PAGE_VPEOPLE = 30;
 
   const state = {
     meta: null,
@@ -26,7 +30,17 @@
     drawerPerson: null,
     calcRate: 'below',
     env: null,
+    envs: {},
     decrypting: false,
+    ledger: null,
+    vPayload: null, vMeta: null, vYear: null, vYearData: null,
+    vCases: [], vPeople: [], vPersonById: new Map(), vCaseById: new Map(),
+    vTab: 'cases',
+    vFilters: { company: '', role: '', level: '', q: '' },
+    vPage: 1, vOpenCase: null,
+    vPeopleFilters: { role: '', level: '', q: '', sort: 'count' },
+    vPeoplePage: 1,
+    vDrawerPerson: null,
   };
 
   /* ---------------- 工具 ---------------- */
@@ -104,12 +118,13 @@
     return JSON.parse(text);
   }
 
-  async function loadEnv() {
-    if (state.env) return state.env;
-    const res = await fetch('data.enc', { cache: 'no-store' });
+  async function loadEnv(name) {
+    state.envs = state.envs || {};
+    if (state.envs[name]) return state.envs[name];
+    const res = await fetch(name, { cache: 'no-store' });
     if (!res.ok) throw new Error('network');
-    state.env = await res.json();
-    return state.env;
+    state.envs[name] = await res.json();
+    return state.envs[name];
   }
 
   async function tryUnlock(password, silent) {
@@ -123,11 +138,12 @@
     if (!silent) errEl.textContent = '';
     setLoading(true);
     try {
-      const env = await loadEnv();
-      const payload = await decodeEnv(env, password);
+      const [env, vEnv] = await Promise.all([loadEnv('data.enc'), loadEnv('violation.enc')]);
+      const [payload, vPayload] = await Promise.all([decodeEnv(env, password), decodeEnv(vEnv, password)]);
       initPayload(payload);
+      initViolationPayload(vPayload);
       try { sessionStorage.setItem('dc_pw', password); } catch (e) { /* ignore */ }
-      enterApp();
+      enterChooser();
     } catch (err) {
       state.decrypting = false;
       setLoading(false);
@@ -144,22 +160,92 @@
     setLoading(false);
   }
 
+  /* ---------------- 台账选择 ---------------- */
+  function activeMeta() { return state.ledger === 'violation' ? state.vMeta : state.meta; }
+  function activeYear() { return state.ledger === 'violation' ? state.vYear : state.year; }
+
+  function renderChooser() {
+    const vStats = state.vPayload && state.vPayload.years ? (state.vPayload.years[String(state.vMeta.year)] || {}).stats : null;
+    const cStats = state.payload && state.payload.years ? (state.payload.years[String(state.meta.year)] || {}).stats : null;
+    const vEl = $('#choose-violation-stats');
+    if (vEl) {
+      const items = vStats && vStats.cases ? [
+        { v: fmtInt(vStats.cases), u: '件', l: '案件处理文书' },
+        { v: fmtInt(vStats.people), u: '人', l: '涉及人员' },
+        { v: fmtInt(vStats.byLevel ? (vStats.byLevel['1'] || 0) + (vStats.byLevel['2'] || 0) + (vStats.byLevel['3'] || 0) + (vStats.byLevel['4'] || 0) : 0), u: '人次', l: '纪律处分' },
+      ] : [{ v: '—', u: '', l: '案件' }, { v: '—', u: '', l: '涉及人员' }, { v: '—', u: '', l: '纪律处分' }];
+      vEl.innerHTML = items.map((it) => `<div class="lc-stat"><b>${it.v}<span style="font-size:11px;font-weight:400;color:inherit;opacity:.7"> ${it.u}</span></b><span>${esc(it.l)}</span></div>`).join('');
+    }
+    const cEl = $('#choose-cross-stats');
+    if (cEl) {
+      const items = cStats && cStats.cases ? [
+        { v: fmtInt(cStats.cases), u: '条', l: '处理记录' },
+        { v: fmtQty(cStats.quantity), u: '箱', l: '累计窜货数量' },
+        { v: fmtInt(cStats.dealers), u: '家', l: '涉及经销商' },
+      ] : [{ v: '—', u: '', l: '处理记录' }, { v: '—', u: '', l: '累计窜货数量' }, { v: '—', u: '', l: '涉及经销商' }];
+      cEl.innerHTML = items.map((it) => `<div class="lc-stat"><b>${it.v}<span style="font-size:11px;font-weight:400;color:inherit;opacity:.7"> ${it.u}</span></b><span>${esc(it.l)}</span></div>`).join('');
+    }
+  }
+
+  function enterChooser() {
+    closeDrawer();
+    state.ledger = null;
+    $('#login-view').hidden = true;
+    $('#app-view').hidden = true;
+    $('#chooser-view').hidden = false;
+    renderYearSwitch();
+    renderChooser();
+    window.scrollTo(0, 0);
+  }
+
+  function enterLedger(name) {
+    if (name === 'violation' && !state.vPayload) name = 'cross';
+    if (name === 'cross' && !state.payload) name = 'violation';
+    state.ledger = name;
+    $('#chooser-view').hidden = true;
+    $('#app-view').hidden = false;
+    window.scrollTo(0, 0);
+    if (name === 'violation') {
+      prepareViolationYear(state.vPayload.meta.year);
+      state.vTab = 'cases';
+      resetVFilters();
+      renderViolationAll();
+    } else {
+      renderAll();
+    }
+  }
+
   function enterApp() {
     $('#login-view').hidden = true;
+    $('#chooser-view').hidden = true;
     $('#app-view').hidden = false;
     window.scrollTo(0, 0);
     renderAll();
   }
 
-  function lockApp() {
-    try { sessionStorage.removeItem('dc_pw'); } catch (e) {}
-    closeDrawer();
+  function resetCrossState() {
     state.payload = null; state.meta = null; state.year = null; state.yearData = null;
     state.cases = []; state.people = []; state.personByKey = new Map();
     state.tab = 'cases'; state.openCase = null; state.page = 1;
     state.filters = { company: '', unit: '', kind: '', role: '', personKey: '', special: '', q: '' };
     state.peopleFilters = { role: '', unit: '', q: '', sort: 'count' }; state.peoplePage = 1;
+  }
+  function resetViolationState() {
+    state.vPayload = null; state.vMeta = null; state.vYear = null; state.vYearData = null;
+    state.vCases = []; state.vPeople = []; state.vPersonById = new Map(); state.vCaseById = new Map();
+    state.vTab = 'cases'; state.vPage = 1; state.vOpenCase = null; state.vPeoplePage = 1; state.vDrawerPerson = null;
+    state.vFilters = { company: '', role: '', level: '', q: '' };
+    state.vPeopleFilters = { role: '', level: '', q: '', sort: 'count' };
+  }
+
+  function lockApp() {
+    try { sessionStorage.removeItem('dc_pw'); } catch (e) {}
+    closeDrawer();
+    resetCrossState();
+    resetViolationState();
+    state.ledger = null;
     $('#app-view').hidden = true;
+    $('#chooser-view').hidden = true;
     $('#login-view').hidden = false;
     const pw = $('#login-password');
     if (pw) { pw.value = ''; pw.focus(); }
@@ -254,12 +340,17 @@
   /* ---------------- 渲染：头部 / 年度 ---------------- */
   function renderYearSwitch() {
     const wrap = $('#year-switch');
-    if (!wrap || !state.meta) { if (wrap) wrap.innerHTML = ''; return; }
-    const years = state.meta.years || [state.meta.year];
-    wrap.innerHTML = years.map((y) => `<button type="button" data-year="${y}" class="${String(y) === String(state.year) && state.payload ? 'is-active' : ''}">${y} 年</button>`).join('');
+    if (!wrap) return;
+    const inApp = !!(state.ledger && !$('#app-view').hidden);
+    const meta = inApp ? activeMeta() : null;
+    if (!meta) { wrap.innerHTML = ''; return; }
+    const years = meta.years || [meta.year];
+    const cur = activeYear();
+    wrap.innerHTML = years.map((y) => `<button type="button" data-year="${y}" class="${String(y) === String(cur) ? 'is-active' : ''}">${y} 年</button>`).join('');
   }
 
   function renderHero() {
+    if (state.ledger === 'violation') { renderViolationHero(); return; }
     const meta = state.meta;
     const stats = currentStats();
     const y = state.year || (meta && meta.year) || '';
@@ -290,12 +381,25 @@
     }
   }
 
+  function hideViolationUi() {
+    const vt = $('#v-tabs');
+    if (vt) { vt.hidden = true; vt.style.display = 'none'; }
+    const ve = $('#v-year-empty');
+    if (ve) ve.hidden = true;
+    ['v-tab-cases', 'v-tab-people', 'v-tab-calc', 'v-tab-policy'].forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) el.hidden = true;
+    });
+  }
+
   function renderAll() {
     renderYearSwitch();
     renderHero();
     renderTabs();
+    hideViolationUi();
     if (!state.yearData) { renderEmptyYear(); return; }
     $('#year-empty').hidden = true;
+    $('#year-empty').style.display = '';
     $('#tabs').style.display = '';
     syncCaseControls();
     renderCases();
@@ -308,6 +412,7 @@
   function renderEmptyYear() {
     $('#tabs').style.display = 'none';
     $$('.tab-panel').forEach((p) => { p.hidden = true; });
+    $('#year-empty').style.display = '';
     $('#year-empty').hidden = false;
     $('#empty-year-tag').textContent = `${state.year} 年度`;
   }
@@ -1104,6 +1209,766 @@
     $('#policy-content').innerHTML = html.join('');
   }
 
+  /* ================= 违规违纪处理台账 ================= */
+  const vLevelLabel = (lv) => (Number(lv) === 0 ? '其他处理' : (LEVEL_LABELS[Number(lv)] || '其他处理'));
+  const vBadge = (lv, label) => {
+    const n = Math.max(0, Math.min(4, Number(lv) || 0));
+    return `<span class="badge vb vb-${n}">${esc(label || vLevelLabel(n))}</span>`;
+  };
+  const vRoleLabel = (val) => {
+    const opts = (state.vMeta && state.vMeta.roleOptions) || [];
+    const hit = opts.find((o) => o.val === val);
+    if (hit) return hit.label;
+    return { dealer: '经销商', regional_manager: '大区经理', salesperson: '业务员', management: '管理人员', executive: '高管', other: '其他' }[val] || val;
+  };
+  const todayStr = () => {
+    const d = new Date();
+    const p = (n) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+  };
+  const truncate = (s, n) => {
+    const t = String(s == null ? '' : s).replace(/\s+/g, ' ').trim();
+    return t.length > n ? t.slice(0, n) + '…' : t;
+  };
+  const vMoneyHtml = (fine, comp) => {
+    const bits = [];
+    if (Number(fine) > 0) bits.push(`<div class="v-money"><span class="k">罚款</span>${fmtQty(fine)} 元</div>`);
+    if (Number(comp) > 0) bits.push(`<div class="v-money"><span class="k">退赔</span>${fmtQty(comp)} 元</div>`);
+    return bits.length ? bits.join('') : '<span class="cell-sub">—</span>';
+  };
+  const vPersonRole = (p) => {
+    const base = (p.roleLabels || []).join('、') || '—';
+    return p.roleDetails && p.roleDetails.length ? `${base}（${p.roleDetails.join('、')}）` : base;
+  };
+  const vPersonMatchesRole = (p, role) => {
+    if (!role) return true;
+    if (role === 'regional_manager') return !!p.isRegionalManager;
+    return (p.roleCategories || []).indexOf(role) !== -1;
+  };
+
+  function resetVFilters() {
+    state.vFilters = { company: '', role: '', level: '', q: '' };
+    state.vPage = 1;
+    state.vOpenCase = null;
+  }
+
+  function initViolationPayload(payload) {
+    state.vPayload = payload;
+    state.vMeta = payload.meta;
+    state.vYear = String(payload.meta.year);
+    state.vTab = 'cases';
+    resetVFilters();
+    state.vPeopleFilters = { role: '', level: '', q: '', sort: 'count' };
+    state.vPeoplePage = 1;
+    state.vDrawerPerson = null;
+  }
+
+  function prepareViolationYear(yearStr) {
+    state.vYear = String(yearStr);
+    const yd = state.vPayload && state.vPayload.years ? state.vPayload.years[state.vYear] : null;
+    const cases = yd && Array.isArray(yd.cases) ? yd.cases : [];
+    const people = yd && Array.isArray(yd.people) ? yd.people : [];
+    if (!cases.length) {
+      state.vYearData = null;
+      state.vCases = []; state.vPeople = [];
+      state.vPersonById = new Map(); state.vPersonByName = new Map(); state.vCaseById = new Map();
+      return;
+    }
+    state.vYearData = yd;
+    state.vCases = cases;
+    state.vPeople = people;
+
+    const caseById = new Map();
+    cases.forEach((c) => {
+      caseById.set(c.i, c);
+      c.persons = c.persons || [];
+      c._hay = norm([
+        c.documentNumber, c.documentName, c.company, c.issue, c.decision, c.remark || '',
+        ...c.persons.map((x) => `${x.name} ${x.roleLabel} ${x.roleDetail || ''} ${x.result} ${x.levelLabel}`),
+      ].join(' ')).toLowerCase();
+      c._levels = new Set(c.persons.map((x) => Number(x.level) || 0));
+      c._cats = new Set(c.persons.map((x) => x.roleCategory));
+      c._rm = c.persons.some((x) => x.isRegionalManager);
+    });
+    state.vCaseById = caseById;
+
+    const byId = new Map();
+    const byName = new Map();
+    people.forEach((p) => {
+      byId.set(p.id, p);
+      if (!byName.has(p.name)) byName.set(p.name, p);
+      p._isDealer = (p.roleCategories || []).length > 0 && p.roleCategories.every((r) => r === 'dealer');
+      p._levelSet = new Set((p.caseLabels || []).map((cl) => Number(cl.level) || 0));
+      p._events = (p.caseLabels || []).map((cl) => {
+        const c = caseById.get(cl.i) || null;
+        const entry = c
+          ? (c.persons.find((x) => x.name === p.name && Number(x.level) === Number(cl.level)) || c.persons.find((x) => x.name === p.name) || null)
+          : null;
+        return { i: cl.i, date: c ? c.documentDate : '', level: Number(cl.level), label: cl.label, result: entry ? entry.result : '', entry, case: c };
+      }).filter((ev) => ev.case);
+      p._events.sort((a, b) => (b.date || '').localeCompare(a.date || '') || b.i - a.i);
+      p._disCount = p._events.filter((ev) => ev.level >= 1 && ev.level <= 4).length;
+      p._hay = norm([p.name, ...(p.roleLabels || []), ...(p.roleDetails || []), p._isDealer ? '经销商' : '', ...p._events.map((ev) => `${ev.case.documentNumber} ${ev.case.company}`)].join(' ')).toLowerCase();
+    });
+    state.vPersonById = byId;
+    state.vPersonByName = byName;
+  }
+
+  /* ---------- 推算规则（移植自旧看板） ---------- */
+  function addMonths(dateValue, months) {
+    const d = new Date(`${dateValue}T00:00:00`);
+    if (isNaN(d.getTime())) return dateValue;
+    const day = d.getDate();
+    d.setDate(1);
+    d.setMonth(d.getMonth() + months);
+    const dim = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
+    d.setDate(Math.min(day, dim));
+    const p = (n) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+  }
+  function retentionMonths(event) {
+    if (event.level === 1) return 1;
+    if (event.level === 2) return 3;
+    if (event.level === 3) {
+      const statement = `${event.result || ''} ${event.decision || ''}`;
+      const match = statement.match(/执行期\s*(\d+)\s*个月/);
+      return match ? Number(match[1]) : 3;
+    }
+    return null;
+  }
+  function calculateRecommendation(events, proposedLevel, plannedDate) {
+    const sorted = events
+      .filter((event) => event.date && event.date <= plannedDate)
+      .slice()
+      .sort((a, b) => a.date.localeCompare(b.date));
+    const year = plannedDate.slice(0, 4);
+    const annual = sorted.filter((event) => event.date.indexOf(year) === 0);
+    const noticeCount = annual.filter((event) => event.level === 1).length;
+    const warningCount = annual.filter((event) => event.level === 2).length;
+    const hasDemotion = annual.some((event) => event.level === 3);
+    const hasDismissal = annual.some((event) => event.level === 4);
+    const latest = sorted.length ? sorted[sorted.length - 1] : null;
+    const steps = [];
+    let annualLevel = proposedLevel;
+    let annualLabel = LEVEL_LABELS[proposedLevel];
+    let retentionLevel = 0;
+    let retentionLabel = '';
+    let retentionEnd = null;
+
+    if (hasDismissal) {
+      return { level: 4, label: '辞退', steps: ['年度内已有辞退记录，按制度不再进入下一次处分推算；如再发生违规，由公司按制度另行处理。'], retentionEnd: null };
+    }
+    if (proposedLevel === 1 && noticeCount + 1 >= 3) {
+      annualLevel = 2; annualLabel = '书面警告';
+      steps.push(`本年度已有 ${noticeCount} 次通报批评，计入本次后达到 3 次，按第十四条升为书面警告。`);
+    } else if (proposedLevel === 2 && warningCount + 1 >= 3) {
+      annualLevel = 3; annualLabel = '降职（级）、降薪';
+      steps.push(`本年度已有 ${warningCount} 次书面警告，计入本次后达到 3 次，按第十四条升为降职（级）、降薪。`);
+    } else if (proposedLevel >= 2 && hasDemotion) {
+      annualLevel = 4; annualLabel = '辞退';
+      steps.push('本年度已有降职（级）、降薪处分，再次受到书面警告及以上处分，按第十四条应辞退。');
+    } else {
+      steps.push(`本次拟定处分按基础等级认定为${LEVEL_LABELS[proposedLevel]}。`);
+    }
+
+    if (latest) {
+      const months = retentionMonths(latest);
+      retentionEnd = months ? addMonths(latest.date, months) : null;
+      const active = retentionEnd && plannedDate <= retentionEnd;
+      if (active) {
+        if (latest.level === 1) {
+          if (proposedLevel === 1) {
+            retentionLevel = 2; retentionLabel = '书面警告';
+            steps.push(`上次通报批评保留期至 ${retentionEnd}，本次再构成通报批评，按第十五条升为书面警告。`);
+          } else if (proposedLevel === 2) {
+            retentionLevel = 3; retentionLabel = '降职（级）、降薪';
+            steps.push(`上次通报批评保留期至 ${retentionEnd}，本次构成书面警告，按第十五条升为降职（级）、降薪。`);
+          }
+        } else if (latest.level === 2) {
+          if (proposedLevel === 1) {
+            retentionLevel = 2; retentionLabel = '书面警告，保留期延长 1 个月';
+            steps.push(`上次书面警告保留期至 ${retentionEnd}，本次构成通报批评，按第十五条升为书面警告并延长保留期 1 个月。`);
+          } else if (proposedLevel === 2) {
+            retentionLevel = 3; retentionLabel = '降职（级）、降薪';
+            steps.push(`上次书面警告保留期至 ${retentionEnd}，本次仍构成书面警告，按第十五条升为降职（级）、降薪。`);
+          }
+        } else if (latest.level === 3) {
+          if (proposedLevel === 1) {
+            retentionLevel = 3; retentionLabel = '降职（级）、降薪，保留期延长 1 个月';
+            steps.push(`上次降职/降薪保留期至 ${retentionEnd}，本次构成通报批评，按第十五条延长保留期 1 个月。`);
+          } else if (proposedLevel >= 2) {
+            retentionLevel = 4; retentionLabel = '辞退';
+            steps.push(`上次降职/降薪保留期至 ${retentionEnd}，本次构成书面警告及以上处分，按第十五条应辞退。`);
+          }
+        }
+      } else if (retentionEnd) {
+        steps.push(`上次处分保留期已于 ${retentionEnd} 届满，本次不适用保留期再犯升级。`);
+      } else if (latest.level === 4) {
+        steps.push('上次处分为辞退，不再计算保留期。');
+      }
+    } else {
+      steps.push('在拟处理日期之前，未发现该员工本年度已计入的纪律处分记录。');
+    }
+
+    const finalLevel = Math.max(annualLevel, retentionLevel);
+    const label = finalLevel === retentionLevel && retentionLabel ? retentionLabel : (annualLabel || LEVEL_LABELS[finalLevel]);
+    steps.push('如存在主动交代、配合调查、挽回损失，或胁迫、伪造证据、团伙违规等情形，仍需按第十六条、第十七条人工复核。');
+    return { level: finalLevel, label, steps, retentionEnd };
+  }
+
+  function buildRecommendationHtml(p, level, date) {
+    const events = p._events
+      .filter((ev) => ev.level >= 1 && ev.level <= 4 && ev.date)
+      .map((ev) => ({ date: ev.date, level: ev.level, result: ev.result, decision: ev.case ? ev.case.decision : '' }));
+    const rec = calculateRecommendation(events, level, date);
+    const year = date.slice(0, 4);
+    const annual = events.filter((ev) => ev.date.indexOf(year) === 0 && ev.date <= date);
+    const n1 = annual.filter((ev) => ev.level === 1).length;
+    const n2 = annual.filter((ev) => ev.level === 2).length;
+    const n3 = annual.filter((ev) => ev.level === 3).length;
+    const n4 = annual.filter((ev) => ev.level === 4).length;
+    const baseMonths = level === 4 ? null : retentionMonths({ level, result: '', decision: '' });
+    const extraMonth = /延长/.test(rec.label) ? 1 : 0;
+    const newMonths = baseMonths == null ? null : baseMonths + extraMonth;
+    const newEnd = newMonths == null ? null : addMonths(date, newMonths);
+    const retentionLine = newMonths == null
+      ? '本次为辞退，不再设处分保留期。'
+      : `本次处分完成后保留期至 <b>${esc(newEnd)}</b>（按 ${newMonths} 个月计${level === 3 ? '，降职/降薪以决定书载明执行期为准' : ''}）。`;
+    const priorLine = rec.retentionEnd
+      ? `原处分保留期至 ${esc(rec.retentionEnd)}，拟处理日期${date <= rec.retentionEnd ? '在保留期内' : '已超出保留期'}。`
+      : '';
+    return `<div class="v-rec-result">
+      <div class="v-rec-main"><span class="k">基准处分：${esc(LEVEL_LABELS[level])} · 拟处理日期 ${esc(date)}</span><span class="v">建议最终处分：${esc(rec.label)}</span></div>
+      <div class="cr-line" style="font-size:12.5px;color:var(--ink-2);line-height:1.75">${year} 年度内已计入纪律处分：通报批评 ${n1} 次、书面警告 ${n2} 次、降职（级）/降薪 ${n3} 次${n4 ? `、辞退 ${n4} 次` : ''}。${priorLine}${retentionLine}</div>
+      <ol class="v-rec-steps">${rec.steps.map((s) => `<li>${esc(s)}</li>`).join('')}</ol>
+      <div class="v-rec-warn">推算依据《${esc(state.vMeta.policy.name)}》（${esc(state.vMeta.policy.documentNumber)}）第十四条、第十五条；结果为制度辅助，存在从轻、从重情形时须人工复核，最终以审批文件为准。</div>
+    </div>`;
+  }
+
+  /* ---------- 头部 / 标签 / 空态 ---------- */
+  function renderViolationHero() {
+    const meta = state.vMeta;
+    const stats = (state.vYearData && state.vYearData.stats) || null;
+    const y = state.vYear || (meta && meta.year) || '';
+    $('#hero-eyebrow').textContent = `${y} 年度 · 违规违纪台账`;
+    $('#hero-title').textContent = '违规违纪处理总览';
+    if (meta) {
+      $('#hero-meta').innerHTML = `数据源：${esc(meta.sourceFile)}<br>依据《${esc(meta.policy.name)}》${esc(meta.policy.documentNumber)} · 更新 ${esc(fmtDateTime(meta.generatedAt))}`;
+    }
+    const has = stats && Number(stats.cases) > 0;
+    const items = has ? [
+      { v: fmtInt(stats.cases), u: '件', l: '处理文书' },
+      { v: fmtInt(stats.people), u: '人', l: '涉及人员' },
+      { v: fmtInt(stats.employees), u: '人', l: '员工' },
+      { v: fmtInt(stats.dealers), u: '家', l: '经销商' },
+      { v: fmtQty(stats.fineTotal), u: '元', l: '罚款金额' },
+      { v: fmtQty(stats.compensationTotal), u: '元', l: '退赔金额' },
+    ] : [
+      { v: '—', u: '', l: '处理文书' }, { v: '—', u: '', l: '涉及人员' }, { v: '—', u: '', l: '员工' },
+      { v: '—', u: '', l: '经销商' }, { v: '—', u: '', l: '罚款金额' }, { v: '—', u: '', l: '退赔金额' },
+    ];
+    $('#hero-band').innerHTML = items.map((it) => `
+      <div class="band-cell">
+        <div class="band-value">${it.v}${it.u ? `<small>${it.u}</small>` : ''}</div>
+        <div class="band-label">${it.l}</div>
+      </div>`).join('');
+    const footer = $('#footer-source');
+    if (footer && meta) {
+      footer.textContent = `${meta.org} ${meta.dept} · ${meta.ledger} · 数据源：${meta.sourceFile}（生成于 ${fmtDateTime(meta.generatedAt)}）`;
+    }
+  }
+
+  function renderVTabs() {
+    $$('#v-tabs .tab').forEach((b) => b.classList.toggle('is-active', b.dataset.vtab === state.vTab));
+  }
+
+  function renderViolationTabVisibility() {
+    if (!state.vYearData) return;
+    ['cases', 'people', 'calc', 'policy'].forEach((t) => {
+      const el = document.getElementById('v-tab-' + t);
+      if (el) el.hidden = t !== state.vTab;
+    });
+    const vt = $('#v-tabs');
+    vt.hidden = false;
+    vt.style.display = '';
+  }
+
+  function renderViolationAll() {
+    renderYearSwitch();
+    renderViolationHero();
+    renderVTabs();
+    $('#tabs').style.display = 'none';
+    const ce = $('#year-empty');
+    ce.hidden = true;
+    ['tab-cases', 'tab-people', 'tab-calc', 'tab-policy'].forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) el.hidden = true;
+    });
+    if (!state.vYearData) { renderVEmptyYear(); return; }
+    $('#v-year-empty').hidden = true;
+    syncVCaseControls();
+    renderVCases();
+    renderVPeople();
+    renderVCalcInit();
+    renderVPolicy();
+    renderViolationTabVisibility();
+  }
+
+  function renderVEmptyYear() {
+    const vt = $('#v-tabs');
+    vt.hidden = true;
+    vt.style.display = 'none';
+    ['v-tab-cases', 'v-tab-people', 'v-tab-calc', 'v-tab-policy'].forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) el.hidden = true;
+    });
+    $('#v-year-empty').hidden = false;
+    $('#v-empty-year-tag').textContent = `${state.vYear} 年度`;
+  }
+
+  function switchVTab(tab) {
+    state.vTab = tab;
+    renderVTabs();
+    renderViolationTabVisibility();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  /* ---------- 筛选控件 ---------- */
+  function syncVCaseControls() {
+    const f = state.vFilters;
+    const meta = state.vMeta;
+    const comp = $('#v-f-company');
+    comp.innerHTML = `<option value="">全部公司</option>` + (meta.companies || []).map((c) => `<option value="${esc(c)}">${esc(c)}</option>`).join('');
+    comp.value = f.company;
+
+    const roleSel = $('#v-f-role');
+    roleSel.innerHTML = `<option value="">全部角色</option>` + V_ROLE_ORDER.map((r) => `<option value="${r}">${esc(vRoleLabel(r))}</option>`).join('');
+    roleSel.value = f.role;
+
+    const levelSel = $('#v-f-level');
+    levelSel.innerHTML = `<option value="">全部处分 / 处理</option>` +
+      [1, 2, 3, 4].map((l) => `<option value="${l}">${esc(LEVEL_LABELS[l])}</option>`).join('') +
+      `<option value="0">其他处理（免职 / 经济处理 / 经销商处理等）</option>`;
+    levelSel.value = f.level;
+
+    $('#v-f-q').value = f.q;
+  }
+
+  function syncVPeopleControls() {
+    const pf = state.vPeopleFilters;
+    const pLevel = $('#v-p-level');
+    if (pLevel) {
+      pLevel.innerHTML = `<option value="">全部处分 / 处理</option>` +
+        [4, 3, 2, 1].map((l) => `<option value="${l}">${esc(LEVEL_LABELS[l])}</option>`).join('') +
+        `<option value="0">其他处理</option>`;
+      pLevel.value = pf.level;
+    }
+    const pQ = $('#v-p-q'); if (pQ) pQ.value = pf.q;
+    const pSort = $('#v-p-sort'); if (pSort) pSort.value = pf.sort;
+  }
+
+  /* ---------- 案件台账 ---------- */
+  function matchVCase(c, f) {
+    if (f.company && c.company !== f.company) return false;
+    if (f.role) {
+      if (f.role === 'regional_manager') { if (!c._rm) return false; }
+      else if (!c._cats.has(f.role)) return false;
+    }
+    if (f.level !== '' && f.level != null) {
+      if (!c._levels.has(Number(f.level))) return false;
+    }
+    if (f.q) {
+      const q = norm(f.q);
+      if (q && c._hay.indexOf(q) === -1) return false;
+    }
+    return true;
+  }
+
+  function renderVCases() {
+    if (!state.vYearData) return;
+    const f = state.vFilters;
+    const list = state.vCases.filter((c) => matchVCase(c, f));
+    const total = list.length;
+    const pages = Math.max(1, Math.ceil(total / PAGE_VCASES));
+    if (state.vPage > pages) state.vPage = pages;
+    if (state.vPage < 1) state.vPage = 1;
+    const start = (state.vPage - 1) * PAGE_VCASES;
+    const slice = list.slice(start, start + PAGE_VCASES);
+    if (state.vOpenCase != null && !slice.some((c) => c.i === state.vOpenCase)) state.vOpenCase = null;
+
+    const parts = [];
+    if (f.company) parts.push(f.company);
+    if (f.role) parts.push(vRoleLabel(f.role));
+    if (f.level !== '') parts.push(Number(f.level) === 0 ? '其他处理' : LEVEL_LABELS[Number(f.level)]);
+    $('#v-cases-count').innerHTML = `共 <b>${fmtInt(total)}</b> 件处理文书` + (parts.length ? ` · ${esc(parts.join(' / '))}` : '');
+
+    const wrap = $('#v-cases-list');
+    if (!total) {
+      wrap.innerHTML = `<div class="table-card"><div class="empty-box">没有符合条件的处理文书。<br>可尝试调整筛选条件，或点击「重置筛选」。</div></div>`;
+    } else {
+      wrap.innerHTML = `<div class="table-card"><div class="table-scroll"><table class="data-table cases-table">
+        <thead><tr>
+          <th>文号 / 发文日期</th><th>公司</th><th>发文名称 / 问题概要</th><th>被处理人 · 处理结果</th><th>罚款 / 退赔</th><th></th>
+        </tr></thead>
+        <tbody>${slice.map((c) => renderVCaseRow(c)).join('')}</tbody>
+      </table></div></div>`;
+    }
+    renderPager($('#v-cases-pager'), state.vPage, pages, total, (p) => {
+      state.vPage = p;
+      renderVCases();
+      const card = $('#v-tab-cases .filter-card');
+      window.scrollTo({ top: Math.max(0, (card ? card.offsetTop : 0) - 70), behavior: 'smooth' });
+    });
+  }
+
+  function vChipMatched(x, f) {
+    if (f.role) {
+      if (f.role === 'regional_manager') { if (!x.isRegionalManager) return false; }
+      else if (x.roleCategory !== f.role) return false;
+    }
+    if (f.level !== '' && f.level != null && Number(x.level) !== Number(f.level)) return false;
+    return !!(f.role || (f.level !== '' && f.level != null));
+  }
+
+  function renderVCaseRow(c) {
+    const f = state.vFilters;
+    const isOpen = state.vOpenCase === c.i;
+    const chips = (c.persons || []).map((x) => {
+      const matched = vChipMatched(x, f);
+      const roleTxt = x.roleLabel + (x.roleDetail ? '·' + x.roleDetail : '');
+      return `<button type="button" class="chip ${matched ? 'is-target' : ''}" data-vname="${esc(x.name)}" title="${esc(x.result || '')}"><span class="chip-role">${esc(roleTxt)}</span>${esc(x.name)} ${vBadge(x.level, x.levelLabel)}</button>`;
+    }).join('');
+    return `<tr class="row-main ${isOpen ? 'is-open' : ''}" data-vi="${c.i}">
+      <td class="doc-cell">
+        <div class="no">${esc(c.documentNumber || '文号未识别')}</div>
+        <div class="dt">${esc(c.documentDate || '日期未登记')}</div>
+      </td>
+      <td class="c-hide-m"><div class="cell-main" style="font-weight:400;white-space:nowrap">${esc(c.company || '未分销售公司')}</div><div class="cell-sub">序号 ${esc(c.sequence || '—')}</div></td>
+      <td class="c-td">
+        <div class="v-title">${esc(c.documentName || '处理决定')}</div>
+        <div class="cell-sub" style="margin-top:4px">${esc(truncate(c.issue, 64))}</div>
+      </td>
+      <td class="c-td"><div class="chips">${chips || '<span class="v-empty-inline">未识别到被处理人</span>'}</div></td>
+      <td class="c-td">${vMoneyHtml(c.fineTotal, c.compensationTotal)}</td>
+      <td class="c-arrow"><span class="icon-btn expand-btn" aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></span></td>
+    </tr>${isOpen ? renderVCaseDetailRow(c) : ''}`;
+  }
+
+  function renderVCaseDetailRow(c) {
+    const warnings = (c.dataWarnings || []).slice();
+    if (c.remark && c.remark !== '/' && c.dataWarnings && c.dataWarnings.length) {
+      // 备注单独展示
+    }
+    const personsHtml = (c.persons || []).map((x) => {
+      const p = state.vPersonByName.get(x.name);
+      const roleTxt = x.roleLabel + (x.roleDetail ? ' · ' + x.roleDetail : '');
+      const amtBits = [];
+      if (Number(x.fine) > 0) amtBits.push(`<span>罚款 ${fmtQty(x.fine)} 元</span>`);
+      if (Number(x.compensation) > 0) amtBits.push(`<span>退赔 ${fmtQty(x.compensation)} 元</span>`);
+      return `<div class="v-person">
+        <div class="v-person-head">
+          <button type="button" class="v-person-link" data-vname="${esc(x.name)}" title="查看累计档案"><span class="v-person-name">${esc(x.name)}</span><span class="v-person-role">${esc(roleTxt)}</span>${vBadge(x.level, x.levelLabel)}</button>
+          ${x.nameInferred ? '<span class="chip badge-soft" title="原表姓名栏为空或为“/”，依据处理结果补全">姓名补全</span>' : ''}
+          <span class="v-person-amt">${amtBits.join('')}</span>
+        </div>
+        <div class="v-person-result">${esc(x.result || '未记载处理结果')}</div>
+        ${p ? '' : '<div class="v-rec-warn">未匹配到人员档案</div>'}
+      </div>`;
+    }).join('');
+    const gridItems = [
+      ['销售公司', c.company || '—'], ['原表序号', c.sequence || '—'],
+      ['文书名称', c.documentName || '—'], ['文号', c.documentNumber || '—'],
+      ['发文日期', c.documentDate || '—'], ['涉及人数', `${fmtInt((c.persons || []).length)} 人`],
+      ['罚款合计', `${fmtQty(c.fineTotal || 0)} 元`], ['退赔合计', `${fmtQty(c.compensationTotal || 0)} 元`],
+    ];
+    const grid = gridItems.map(([k, v]) => `<div class="detail-item"><span>${esc(k)}</span><div>${esc(v)}</div></div>`).join('');
+    return `<tr class="detail-row"><td colspan="6"><div class="detail-box">
+      <div class="detail-grid">${grid}</div>
+      <div class="detail-section"><h4>违规违纪问题（原文）</h4><div class="decision-text">${esc(c.issue || '—')}</div></div>
+      <div class="detail-section"><h4>处理决定（原文）</h4><div class="decision-text">${esc(c.decision || '—')}</div></div>
+      <div class="detail-section"><h4>涉及人员及处理结果 <span style="font-weight:400;color:var(--muted)">（点击姓名查看累计档案与处分推算）</span></h4><div class="v-persons">${personsHtml || '<span class="v-empty-inline">未识别到人员记录</span>'}</div></div>
+      ${c.remark && c.remark !== '/' ? `<div class="detail-section"><h4>备注</h4><div class="decision-text">${esc(c.remark)}</div></div>` : ''}
+      ${warnings.length ? `<div class="detail-section"><h4>数据校验提示</h4><ul class="warn-list">${warnings.map((w) => `<li>${esc(w)}</li>`).join('')}</ul></div>` : ''}
+    </div></td></tr>`;
+  }
+
+  /* ---------- 人员累计 ---------- */
+  function vPersonSearchHay(p) {
+    return p._hay || norm([p.name, ...(p.roleLabels || []), ...(p.roleDetails || [])].join(' ')).toLowerCase();
+  }
+
+  function vPeopleFiltered(pf, includeRole) {
+    const q = norm(pf.q);
+    return state.vPeople.filter((p) => {
+      if (includeRole && pf.role && !vPersonMatchesRole(p, pf.role)) return false;
+      if (pf.level !== '' && pf.level != null && !p._levelSet.has(Number(pf.level))) return false;
+      if (q && vPersonSearchHay(p).indexOf(q) === -1) return false;
+      return true;
+    });
+  }
+
+  function renderVPeople() {
+    if (!state.vYearData) return;
+    const pf = state.vPeopleFilters;
+    syncVPeopleControls();
+
+    const base = vPeopleFiltered({ q: pf.q, level: pf.level }, false);
+    const counts = { '': base.length };
+    V_ROLE_ORDER.forEach((r) => { counts[r] = base.filter((p) => vPersonMatchesRole(p, r)).length; });
+    renderSeg($('#v-p-role'), [
+      { val: '', label: '全部', count: counts[''] },
+      ...V_ROLE_ORDER.map((r) => ({ val: r, label: vRoleLabel(r), count: counts[r] })),
+    ], pf.role);
+
+    let list = vPeopleFiltered(pf, true).slice();
+    const sort = pf.sort;
+    list.sort((a, b) => {
+      if (sort === 'count') return b.caseCount - a.caseCount || b._disCount - a._disCount || a.name.localeCompare(b.name, 'zh-CN');
+      if (sort === 'level') return b.highestLevel - a.highestLevel || b._disCount - a._disCount || a.name.localeCompare(b.name, 'zh-CN');
+      if (sort === 'fine') return (b.fine || 0) - (a.fine || 0) || a.name.localeCompare(b.name, 'zh-CN');
+      if (sort === 'recent') return (b.lastDate || '').localeCompare(a.lastDate || '') || b.caseCount - a.caseCount;
+      return a.name.localeCompare(b.name, 'zh-CN');
+    });
+
+    const total = list.length;
+    const pages = Math.max(1, Math.ceil(total / PAGE_VPEOPLE));
+    if (state.vPeoplePage > pages) state.vPeoplePage = pages;
+    if (state.vPeoplePage < 1) state.vPeoplePage = 1;
+    const start = (state.vPeoplePage - 1) * PAGE_VPEOPLE;
+    const slice = list.slice(start, start + PAGE_VPEOPLE);
+
+    const parts = [];
+    if (pf.role) parts.push(vRoleLabel(pf.role));
+    if (pf.level !== '') parts.push(Number(pf.level) === 0 ? '其他处理' : LEVEL_LABELS[Number(pf.level)]);
+    const dealerN = state.vPeople.filter((p) => p._isDealer).length;
+    const scopeNote = !pf.role && !parts.length && dealerN ? `（员工 ${fmtInt(state.vPeople.length - dealerN)} · 经销商 ${fmtInt(dealerN)}）` : '';
+    $('#v-people-count').innerHTML = `共 <b>${fmtInt(total)}</b> 人${scopeNote}` + (parts.length ? ` · ${esc(parts.join(' / '))}` : '');
+
+    const wrap = $('#v-people-list');
+    if (!total) {
+      wrap.innerHTML = `<div class="table-card"><div class="empty-box">没有符合条件的人员。</div></div>`;
+    } else {
+      wrap.innerHTML = `<div class="table-card"><div class="table-scroll"><table class="data-table people-table">
+        <thead><tr><th>人员</th><th>角色</th><th>处理记录</th><th>最高处分</th><th>罚款 / 退赔</th><th>最近记录</th><th></th></tr></thead>
+        <tbody>${slice.map((p) => renderVPersonRow(p)).join('')}</tbody>
+      </table></div></div>`;
+    }
+    renderPager($('#v-people-pager'), state.vPeoplePage, pages, total, (p) => {
+      state.vPeoplePage = p;
+      renderVPeople();
+      const vt = $('#v-tabs');
+      window.scrollTo({ top: Math.max(0, (vt ? vt.offsetTop : 0) - 8), behavior: 'smooth' });
+    });
+  }
+
+  function renderVPersonRow(p) {
+    return `<tr class="row-main" data-vid="${esc(p.id)}">
+      <td class="doc-cell">
+        <div class="cell-main">${esc(p.name)}</div>
+        <div class="cell-sub">${esc(vPersonRole(p))}</div>
+      </td>
+      <td class="c-hide-m c-td"><span class="badge badge-soft">${esc((p.roleLabels || []).join('、') || '—')}</span></td>
+      <td class="c-td cell-num"><b>${fmtInt(p.caseCount)}</b> 条${p._disCount ? `<div class="cell-sub">纪律处分 ${fmtInt(p._disCount)} 次</div>` : ''}</td>
+      <td class="c-td">${p.highestLevel >= 1 ? vBadge(p.highestLevel, LEVEL_LABELS[p.highestLevel]) : '<span class="cell-sub">其他处理</span>'}</td>
+      <td class="c-td">${vMoneyHtml(p.fine, p.compensation)}</td>
+      <td class="c-hide-m c-td cell-num" style="color:var(--muted)">${esc(p.lastDate || '—')}</td>
+      <td class="c-arrow"><span class="icon-btn" aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></span></td>
+    </tr>`;
+  }
+
+  /* ---------- 违规违纪抽屉 ---------- */
+  function openViolationDrawerByName(name) {
+    const p = state.vPersonByName ? state.vPersonByName.get(name) : null;
+    if (!p) { toast('未找到该人员档案'); return; }
+    openViolationDrawer(p.id);
+  }
+  function openViolationDrawer(id) {
+    const p = state.vPersonById ? state.vPersonById.get(id) : null;
+    if (!p) { toast('未找到该人员档案'); return; }
+    state.vDrawerPerson = p;
+    renderViolationDrawer(p);
+    $('#drawer-mask').hidden = false;
+    $('#drawer').classList.add('is-open');
+    $('#drawer').setAttribute('aria-hidden', 'false');
+    document.body.style.overflow = 'hidden';
+    $('#drawer-body').scrollTop = 0;
+  }
+
+  function violationTimelineItem(p, ev) {
+    const c = ev.case;
+    const roleBit = ev.entry ? `${ev.entry.roleLabel}${ev.entry.roleDetail ? ' · ' + ev.entry.roleDetail : ''}` : '';
+    const amt = ev.entry ? [
+      Number(ev.entry.fine) > 0 ? `罚款 ${fmtQty(ev.entry.fine)} 元` : '',
+      Number(ev.entry.compensation) > 0 ? `退赔 ${fmtQty(ev.entry.compensation)} 元` : '',
+    ].filter(Boolean).join(' · ') : '';
+    return `<li class="tl-item">
+      <div class="tl-top"><span>${esc(ev.date || '日期未登记')}</span>${vBadge(ev.level, ev.label)}<span class="chip">${esc(c.company || '')}</span><span>${esc(c.documentNumber || '')}</span></div>
+      <div class="tl-title">${esc(c.documentName || '处理决定')}</div>
+      <div class="tl-meta">${roleBit ? `<b>${esc(roleBit)}：</b>` : ''}${esc(ev.result || '—')}</div>
+      ${amt ? `<div class="tl-meta" style="color:var(--muted)">${esc(amt)}</div>` : ''}
+      <button type="button" class="tl-link" data-vjump="${ev.i}" data-vname="${esc(p.name)}">查看案件详情 →</button>
+    </li>`;
+  }
+
+  function renderViolationDrawer(p) {
+    $('#d-role').textContent = `${vPersonRole(p)} · 累计档案`;
+    $('#d-name').textContent = p.name;
+    const parts = [];
+    parts.push(`<div class="d-stat-row d-stat-row-4">
+      <div class="d-stat"><b>${fmtInt(p.caseCount)}</b><span>处理记录</span></div>
+      <div class="d-stat"><b>${fmtInt(p._disCount)}</b><span>纪律处分次数</span></div>
+      <div class="d-stat"><b>${fmtQty(p.fine || 0)}</b><span>罚款（元）</span></div>
+      <div class="d-stat"><b>${fmtQty(p.compensation || 0)}</b><span>退赔（元）</span></div>
+    </div>`);
+    parts.push(`<div class="d-alias-box">
+      <div><b>角色：</b>${esc(vPersonRole(p))}</div>
+      <div><b>记录期间：</b>${esc(p.firstDate || '—')} 至 ${esc(p.lastDate || '—')}</div>
+    </div>`);
+
+    if (p._isDealer) {
+      parts.push(`<div class="v-rec-warn" style="background:#fcfbf7;border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:12.5px;color:var(--ink-2);line-height:1.75">该主体为<b>经销商</b>，按商号归集处理记录，<b>不适用</b>员工处分年度累计升级与保留期再犯推算；对应处理按经销合同及倒窜货、市场管理相关办法执行。</div>`);
+    } else if (p._disCount > 0) {
+      const defDate = todayStr() >= (p.lastDate || '') ? todayStr() : (p.lastDate || todayStr());
+      parts.push(`<div class="d-sec-title">下一次处分推算</div>
+        <div class="rec-card">
+          <div class="rec-controls">
+            <select id="v-rec-level" aria-label="本次拟定处分">${[1, 2, 3, 4].map((l) => `<option value="${l}">${esc(LEVEL_LABELS[l])}</option>`).join('')}</select>
+            <input id="v-rec-date" type="date" value="${esc(defDate)}" aria-label="拟处理日期" style="height:34px;border:1px solid #d9d4c7;border-radius:8px;padding:0 8px;background:#fff;color:var(--ink)">
+          </div>
+          <div id="v-rec-out"></div>
+        </div>`);
+    } else {
+      parts.push(`<div class="v-rec-warn" style="background:#fcfbf7;border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:12.5px;color:var(--ink-2);line-height:1.75">本年度无通报批评及以上的纪律处分记录，不适用处分累计升级与保留期再犯推算。</div>`);
+    }
+
+    parts.push(`<div class="d-sec-title">处理记录明细（${fmtInt(p.caseCount)} 条，按时间倒序）</div>`);
+    parts.push(`<ul class="timeline">${p._events.map((ev) => violationTimelineItem(p, ev)).join('')}</ul>`);
+    $('#drawer-body').innerHTML = parts.join('');
+    updateVDrawerRec();
+  }
+
+  function updateVDrawerRec() {
+    const p = state.vDrawerPerson;
+    if (!p) return;
+    const out = $('#v-rec-out');
+    if (!out) return;
+    const level = Number($('#v-rec-level').value) || 1;
+    const date = $('#v-rec-date').value;
+    if (!date) { out.innerHTML = '<div class="v-rec-warn">请选择拟处理日期。</div>'; return; }
+    out.innerHTML = buildRecommendationHtml(p, level, date);
+  }
+
+  /* ---------- 处分推算页 ---------- */
+  function renderVCalcInit() {
+    const sel = $('#v-c-person');
+    if (!sel) return;
+    const cur = sel.value;
+    const emps = state.vPeople.filter((p) => !p._isDealer).slice().sort((a, b) => {
+      if (b._disCount !== a._disCount) return b._disCount - a._disCount;
+      return a.name.localeCompare(b.name, 'zh-CN');
+    });
+    sel.innerHTML = `<option value="">— 选择员工 —</option>` + emps.map((p) => {
+      const bits = [p.name, vPersonRole(p)];
+      bits.push(p._disCount ? `处分 ${p._disCount} 次` : '无纪律处分');
+      return `<option value="${esc(p.id)}">${esc(bits.join(' · '))}</option>`;
+    }).join('');
+    if (cur && state.vPersonById.has(cur)) sel.value = cur;
+    const dateEl = $('#v-c-date');
+    if (dateEl && !dateEl.value) dateEl.value = todayStr();
+    const slot = $('#v-c-result');
+    if (slot && !slot.dataset.done) {
+      slot.innerHTML = `<div class="cr-tip">选择员工、本次拟定处分和拟处理日期后点击「开始推算」，系统按第十四条年度累计升级与第十五条保留期内再犯两条规则取较严结果，给出建议最终处分。该员工历史处分记录会自动带入，无需手工录入。</div>`;
+    }
+    if (slot && slot.dataset.done) runVCalcTab();
+  }
+
+  function runVCalcTab() {
+    const id = $('#v-c-person').value;
+    const level = Number($('#v-c-level').value) || 1;
+    const date = $('#v-c-date').value;
+    const slot = $('#v-c-result');
+    if (!slot) return;
+    if (!id) { toast('请先选择员工'); return; }
+    const p = state.vPersonById.get(id);
+    if (!p) { toast('未找到该员工档案'); return; }
+    if (!date) { toast('请选择拟处理日期'); return; }
+    slot.innerHTML = buildRecommendationHtml(p, level, date) +
+      `<div class="cr-tip">推算对象：${esc(p.name)}（${esc(vPersonRole(p))}），本年度已计入纪律处分 ${fmtInt(p._disCount)} 次。如需修改处分等级或日期，调整后点击「开始推算」即可。</div>`;
+    slot.dataset.done = '1';
+  }
+
+  /* ---------- 制度依据 ---------- */
+  function renderVPolicy() {
+    if (!state.vMeta) return;
+    const policy = state.vMeta.policy || {};
+    const levels = policy.levels || [];
+    const stats = (state.vYearData && state.vYearData.stats) || {};
+    const focusText = {
+      1: '年度内累计 3 次升为书面警告。',
+      2: '年度内累计 3 次升为降职（级）、降薪。',
+      3: '年度内再受书面警告及以上处分应辞退；保留期 3–12 个月。',
+      4: '解除劳动合同。',
+    };
+    const rows = levels.map((l) => {
+      const keep = l.retentionMonths != null
+        ? `${l.retentionMonths} 个月`
+        : (l.retentionMonthsMin != null ? `${l.retentionMonthsMin}–${l.retentionMonthsMax} 个月（决定书写明执行期的以写明期限为准，未写明按 ${l.retentionMonthsMin} 个月下限推算）` : '—');
+      return `<tr><td>${vBadge(l.level, l.label)}</td><td style="white-space:normal">${esc(keep)}</td><td style="white-space:normal">${esc(focusText[l.level] || '—')}</td></tr>`;
+    }).join('');
+    const refs = (policy.references || []).map((r) => `<li>${esc(r)}</li>`).join('');
+    const html = [];
+    html.push(`<div class="policy-hero">
+      <h2>《${esc(policy.name || '员工违规违纪管理办法（试行）')}》</h2>
+      <div class="doc-no">文号：${esc(policy.documentNumber || '—')} · 施行日期：${esc(policy.effectiveDate || '—')}</div>
+      <p>本页违规违纪台账、人员累计与处分推算依据上述管理办法整理，覆盖通报批评、书面警告、降职（级）/降薪、辞退四级纪律处分。推算结果仅作为制度辅助，最终处理以正式审批文件为准。</p>
+    </div>`);
+    html.push(`<div class="policy-note-grid">
+      <div class="policy-note"><h3>处分种类（第四条）</h3><p>纪律处分分为 <b>通报批评、书面警告、降职（级）/降薪、辞退</b> 四类。<b>免职（组织处理）、经济处理（罚款、退赔）、警示、取消签约、经销商处理</b>等不属于纪律处分，<b>不计入</b>年度累计，在台账中列为“其他处理”。</p></div>
+      <div class="policy-note"><h3>处分保留期（第五条）</h3><p>通报批评 <b>1 个月</b>、书面警告 <b>3 个月</b>、降职（级）/降薪 <b>3–12 个月</b>。保留期内再次违规的，按第十五条升级或延长保留期；超出保留期的，不适用保留期再犯升级，但仍计入同一年度累计次数。</p></div>
+      <div class="policy-note"><h3>台账归并口径</h3><p>年度累计处分次数、保留期再犯与年度统计均按 <b>自然年度</b> 独立核算，不跨年累计。同一人按姓名归并处理记录；<b>经销商按商号单列</b>，不适用员工处分累计升级与保留期再犯推算。</p></div>
+    </div>`);
+    html.push(`<div class="scenario-card">
+      <div class="scenario-head"><h3>处分种类与保留期</h3><span class="role-tags"><span class="badge badge-soft">第四条</span><span class="badge badge-soft">第五条</span></span></div>
+      <div class="scenario-body"><table class="v-policy-table"><thead><tr><th>处分种类</th><th>保留期</th><th>累计与再犯要点</th></tr></thead><tbody>${rows}</tbody></table></div>
+    </div>`);
+    html.push(`<div class="scenario-card">
+      <div class="scenario-head"><h3>年度内累计升级（第十四条）</h3><span class="role-tags"><span class="badge badge-soft">同一年度内累计</span></span></div>
+      <div class="scenario-body"><table class="srule-table"><thead><tr><th>年度内已受处分</th><th>本次拟定处分</th><th>处理结果</th></tr></thead><tbody>
+        <tr><td>通报批评 2 次</td><td>通报批评</td><td class="s-res">书面警告</td></tr>
+        <tr><td>书面警告 2 次</td><td>书面警告</td><td class="s-res">降职（级）、降薪</td></tr>
+        <tr><td>已受降职（级）/降薪</td><td>书面警告及以上</td><td class="s-res">辞退</td></tr>
+      </tbody></table></div>
+    </div>`);
+    html.push(`<div class="scenario-card">
+      <div class="scenario-head"><h3>处分保留期内再犯（第十五条）</h3><span class="role-tags"><span class="badge badge-soft">原处分在保留期内</span></span></div>
+      <div class="scenario-body"><table class="srule-table"><thead><tr><th>原处分（保留期）</th><th>本次构成通报批评</th><th>本次构成书面警告及以上</th></tr></thead><tbody>
+        <tr><td>通报批评（1 个月）</td><td class="s-res">书面警告</td><td class="s-res">书面警告 → 降职（级）、降薪</td></tr>
+        <tr><td>书面警告（3 个月）</td><td class="s-res">书面警告，保留期延长 1 个月</td><td class="s-res">降职（级）、降薪</td></tr>
+        <tr><td>降职（级）/降薪（3–12 个月）</td><td class="s-res">维持降职/降薪，保留期延长 1 个月</td><td class="s-res">辞退</td></tr>
+      </tbody></table></div>
+    </div>`);
+    html.push(`<div class="scenario-card">
+      <div class="scenario-head"><h3>从轻、从重与人工复核（第十六条、第十七条）</h3></div>
+      <div class="scenario-body">
+        <ul class="scenario-notes">
+          <li>存在主动交代、配合调查、挽回损失等情形的，可以从轻或减轻处理；存在胁迫他人违规、伪造证据、团伙违规等情形的，应当从重处理。</li>
+          <li>系统推算仅按“年度累计次数 + 保留期内再犯”两条规则自动计算，不包含上述从轻、从重情节，出现相关情形时须人工复核后确定最终处分。</li>
+          <li>降职（级）/降薪的保留期如决定书载明“执行期 N 个月”，按载明期限计算；未载明的按 3 个月下限推算，实际执行中由人力资源部门认定。</li>
+        </ul>
+      </div>
+    </div>`);
+    if (refs) {
+      html.push(`<div class="policy-hero" style="margin-top:16px">
+        <h2 style="font-size:17px">制度条文摘录</h2>
+        <ul class="scenario-notes" style="margin-top:8px">${refs}</ul>
+      </div>`);
+    }
+    if (stats.warnings) {
+      html.push(`<div class="v-rec-warn" style="margin-top:12px">数据说明：本年度台账有 ${fmtInt(stats.warnings)} 件文书存在数据校验提示（如人员姓名原表为空或为“/”，已依据处理结果补全），已在对应案件详情中标注，请结合原始文件核对。</div>`);
+    }
+    $('#v-policy-content').innerHTML = html.join('');
+  }
+
   /* ---------------- 事件绑定 ---------------- */
   function bindEvents() {
     // 登录
@@ -1114,14 +1979,33 @@
       tryUnlock(pw, false);
     });
     $('#lock-btn').addEventListener('click', lockApp);
+    $('#switch-ledger-btn').addEventListener('click', enterChooser);
+
+    // 台账选择页
+    $('#chooser-view').addEventListener('click', (e) => {
+      const lock = e.target.closest('#chooser-lock');
+      if (lock) { lockApp(); return; }
+      const card = e.target.closest('.ledger-card[data-ledger]');
+      if (card) enterLedger(card.dataset.ledger);
+    });
 
     // 年度
     $('#year-switch').addEventListener('click', (e) => {
       const btn = e.target.closest('button[data-year]');
-      if (!btn || !state.payload) return;
+      if (!btn || !state.ledger) return;
       const y = btn.dataset.year;
-      if (String(y) === String(state.year)) return;
+      if (String(y) === String(activeYear())) return;
       closeDrawer();
+      if (state.ledger === 'violation') {
+        prepareViolationYear(y);
+        resetVFilters();
+        state.vPeopleFilters = { role: '', level: '', q: '', sort: 'count' };
+        state.vPeoplePage = 1;
+        state.vTab = 'cases';
+        renderViolationAll();
+        return;
+      }
+      if (!state.payload) return;
       prepareYear(y);
       state.page = 1; state.peoplePage = 1; state.openCase = null; state.tab = 'cases';
       state.filters = { company: '', unit: '', kind: '', role: '', personKey: '', special: '', q: '' };
@@ -1135,6 +2019,10 @@
     $('#tabs').addEventListener('click', (e) => {
       const btn = e.target.closest('.tab');
       if (btn) switchTab(btn.dataset.tab);
+    });
+    $('#v-tabs').addEventListener('click', (e) => {
+      const btn = e.target.closest('.tab');
+      if (btn) switchVTab(btn.dataset.vtab);
     });
 
     // 案件筛选控件
@@ -1295,6 +2183,122 @@
 
     // 标签页与年度重置时需保持控件一致
     $('#c-person').addEventListener('focus', () => { /* placeholder */ });
+
+    /* ---------- 违规违纪台账事件 ---------- */
+    const onVCaseFilterChange = () => {
+      const f = state.vFilters;
+      f.company = $('#v-f-company').value;
+      f.role = $('#v-f-role').value;
+      f.level = $('#v-f-level').value;
+      state.vPage = 1; state.vOpenCase = null;
+      renderVCases();
+    };
+    $('#v-f-company').addEventListener('change', onVCaseFilterChange);
+    $('#v-f-role').addEventListener('change', onVCaseFilterChange);
+    $('#v-f-level').addEventListener('change', onVCaseFilterChange);
+    let vqTimer = null;
+    $('#v-f-q').addEventListener('input', () => {
+      clearTimeout(vqTimer);
+      vqTimer = setTimeout(() => {
+        state.vFilters.q = $('#v-f-q').value;
+        state.vPage = 1; state.vOpenCase = null;
+        renderVCases();
+      }, 160);
+    });
+    $('#v-f-reset').addEventListener('click', () => {
+      resetVFilters();
+      syncVCaseControls();
+      renderVCases();
+    });
+
+    const onVCaseListClick = (e) => {
+      const link = e.target.closest('.v-person-link, .chip[data-vname]');
+      if (link) {
+        e.stopPropagation();
+        openViolationDrawerByName(link.dataset.vname);
+        return;
+      }
+      const row = e.target.closest('tr.row-main');
+      if (!row || row.dataset.vi == null) return;
+      const i = Number(row.dataset.vi);
+      state.vOpenCase = state.vOpenCase === i ? null : i;
+      renderVCases();
+    };
+    $('#v-cases-list').addEventListener('click', onVCaseListClick);
+
+    // 人员累计
+    $('#v-p-role').addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-val]');
+      if (!btn) return;
+      state.vPeopleFilters.role = btn.dataset.val;
+      state.vPeoplePage = 1;
+      renderVPeople();
+    });
+    $('#v-p-level').addEventListener('change', () => {
+      state.vPeopleFilters.level = $('#v-p-level').value;
+      state.vPeoplePage = 1;
+      renderVPeople();
+    });
+    let vpqTimer = null;
+    $('#v-p-q').addEventListener('input', () => {
+      clearTimeout(vpqTimer);
+      vpqTimer = setTimeout(() => {
+        state.vPeopleFilters.q = $('#v-p-q').value;
+        state.vPeoplePage = 1;
+        renderVPeople();
+      }, 160);
+    });
+    $('#v-p-sort').addEventListener('change', () => {
+      state.vPeopleFilters.sort = $('#v-p-sort').value;
+      state.vPeoplePage = 1;
+      renderVPeople();
+    });
+    $('#v-people-list').addEventListener('click', (e) => {
+      const row = e.target.closest('tr[data-vid]');
+      if (row) openViolationDrawer(row.dataset.vid);
+    });
+
+    // 抽屉内：处分推算控件
+    const onVDrawerRecChange = (e) => {
+      if (e.target && (e.target.id === 'v-rec-level' || e.target.id === 'v-rec-date')) updateVDrawerRec();
+    };
+    $('#drawer-body').addEventListener('change', onVDrawerRecChange);
+    $('#drawer-body').addEventListener('input', onVDrawerRecChange);
+    $('#drawer-body').addEventListener('click', (e) => {
+      const vjump = e.target.closest('[data-vjump]');
+      if (!vjump) return;
+      const i = Number(vjump.dataset.vjump);
+      const name = vjump.dataset.vname || '';
+      closeDrawer();
+      if (state.ledger !== 'violation') return;
+      state.vTab = 'cases';
+      resetVFilters();
+      state.vFilters.q = name;
+      state.vOpenCase = i;
+      syncVCaseControls();
+      const list = state.vCases.filter((c) => matchVCase(c, state.vFilters));
+      const idx = list.findIndex((c) => c.i === i);
+      state.vPage = idx >= 0 ? Math.floor(idx / PAGE_VCASES) + 1 : 1;
+      renderVTabs();
+      renderViolationTabVisibility();
+      renderVCases();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    });
+
+    // 处分推算页
+    $('#v-c-run').addEventListener('click', runVCalcTab);
+    $('#v-c-person').addEventListener('change', () => {
+      const slot = $('#v-c-result');
+      if (slot && slot.dataset.done) runVCalcTab();
+    });
+    $('#v-c-level').addEventListener('change', () => {
+      const slot = $('#v-c-result');
+      if (slot && slot.dataset.done) runVCalcTab();
+    });
+    $('#v-c-date').addEventListener('change', () => {
+      const slot = $('#v-c-result');
+      if (slot && slot.dataset.done) runVCalcTab();
+    });
   }
 
   /* ---------------- 启动 ---------------- */

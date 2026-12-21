@@ -7,9 +7,9 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="format-detection" content="telephone=no">
-<title>倒窜货处理台账 · 市场督察部</title>
+<title>市场督察部工作台账</title>
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="styles.css?v=20261217c">
+<link rel="stylesheet" href="styles.css?v=20261221a">
 </head>
 <body>
 
@@ -26,8 +26,8 @@
       </svg>
     </div>
     <p class="login-org">金徽酒股份有限公司 · 市场督察部</p>
-    <h1 class="login-title">倒窜货处理台账</h1>
-    <p class="login-sub">2026 年度 · 内部资料 · 凭密码查阅</p>
+    <h1 class="login-title">市场督察部工作台账</h1>
+    <p class="login-sub">违规违纪 · 倒窜货处理 · 2026 年度 · 凭密码查阅</p>
     <form id="login-form" autocomplete="off">
       <div class="login-field">
         <input id="login-password" type="password" placeholder="请输入查阅密码" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="查阅密码">
@@ -38,6 +38,50 @@
     <div class="login-foot">
       <span>数据经 AES-256-GCM 加密存储</span>
       <span>仅限督察工作使用，请勿外传</span>
+    </div>
+  </div>
+</section>
+
+
+<!-- 台账选择 -->
+<section id="chooser-view" class="chooser" hidden>
+  <div class="chooser-inner">
+    <div class="chooser-brand">
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 32 32" width="34" height="34" fill="none">
+          <rect x="1" y="1" width="30" height="30" rx="6" stroke="#c9a961" stroke-width="1.2"/>
+          <text x="16" y="22" text-anchor="middle" font-size="16" fill="#e3c98a" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-weight="600">徽</text>
+        </svg>
+      </span>
+      <div>
+        <p class="chooser-org">金徽酒股份有限公司 · 市场督察部</p>
+        <h1 class="chooser-title">市场督察部工作台账</h1>
+      </div>
+    </div>
+    <p class="chooser-tip">请选择要查阅的台账类型。进入后可在右上角随时切换，年度均按自然年度独立核算。</p>
+    <div class="chooser-grid">
+      <button class="ledger-card" type="button" data-ledger="violation">
+        <div class="lc-head">
+          <span class="lc-tag">2026 年度</span>
+          <span class="lc-arrow" aria-hidden="true">→</span>
+        </div>
+        <h2>违规违纪处理台账</h2>
+        <p class="lc-desc">案件处理 · 人员累计 · 处分升级与保留期再犯推算</p>
+        <div class="lc-stats" id="choose-violation-stats"></div>
+      </button>
+      <button class="ledger-card" type="button" data-ledger="cross">
+        <div class="lc-head">
+          <span class="lc-tag">2026 年度</span>
+          <span class="lc-arrow" aria-hidden="true">→</span>
+        </div>
+        <h2>倒窜货处理台账</h2>
+        <p class="lc-desc">按公司 / 事业部 / 处罚 · 整改 · 规劝 · 累计处罚档位推算</p>
+        <div class="lc-stats" id="choose-cross-stats"></div>
+      </button>
+    </div>
+    <div class="chooser-foot">
+      <span>数据加密存储 · 仅限督察工作使用</span>
+      <button id="chooser-lock" class="link-btn chooser-lock" type="button">锁定退出</button>
     </div>
   </div>
 </section>
@@ -54,11 +98,15 @@
           </svg>
         </span>
         <div class="brand-text">
-          <span class="brand-dept">市场督察部工作台账</span>
-          <strong class="brand-title">倒窜货处理台账</strong>
+          <span class="brand-dept">金徽酒股份有限公司 · 市场督察部</span>
+          <strong class="brand-title">市场督察部工作台账</strong>
         </div>
       </div>
       <div class="topbar-right">
+        <button id="switch-ledger-btn" class="switch-btn" type="button" title="切换台账类型">
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h11l-3-3M20 17H9l3 3"/></svg>
+          <span>切换台账</span>
+        </button>
         <div class="year-switch" id="year-switch" role="tablist" aria-label="年度"></div>
         <button id="lock-btn" class="lock-btn" type="button" title="锁定并退出">
           <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4.5" y="10.5" width="15" height="10" rx="2"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/></svg>
@@ -87,6 +135,15 @@
       <button class="tab" data-tab="people" type="button">对象累计</button>
       <button class="tab" data-tab="calc" type="button">累计认定与推算</button>
       <button class="tab" data-tab="policy" type="button">制度依据</button>
+    </div>
+  </nav>
+
+  <nav class="tabs" id="v-tabs" aria-label="违规违纪台账视图" hidden>
+    <div class="container tabs-inner">
+      <button class="tab is-active" data-vtab="cases" type="button">案件台账</button>
+      <button class="tab" data-vtab="people" type="button">人员累计</button>
+      <button class="tab" data-vtab="calc" type="button">处分推算</button>
+      <button class="tab" data-vtab="policy" type="button">制度依据</button>
     </div>
   </nav>
 
@@ -252,6 +309,158 @@
     <section id="tab-policy" class="tab-panel" hidden>
       <div id="policy-content"></div>
     </section>
+
+    <!-- 违规违纪：年度空态 -->
+    <section id="v-year-empty" class="empty-year" hidden>
+      <div class="empty-year-card">
+        <span class="empty-year-tag" id="v-empty-year-tag">2027 年度</span>
+        <h2>本年度违规违纪台账尚未录入</h2>
+        <p>新年度从空台账开始记录，年度累计处分次数、处分保留期与再犯升级均按自然年度重新核算，不继承上一年度记录。</p>
+        <p class="muted">后续依据处理文件提取补入后，本页自动更新，访问地址保持不变。</p>
+      </div>
+    </section>
+
+    <!-- 违规违纪：案件台账 -->
+    <section id="v-tab-cases" class="tab-panel" hidden>
+      <div class="filter-card" role="search">
+        <div class="filter-row">
+          <label class="field">
+            <span>公司</span>
+            <select id="v-f-company"></select>
+          </label>
+          <label class="field">
+            <span>被处理人角色</span>
+            <select id="v-f-role"></select>
+          </label>
+          <label class="field">
+            <span>处分 / 处理</span>
+            <select id="v-f-level"></select>
+          </label>
+          <label class="field field-grow">
+            <span>关键词</span>
+            <input id="v-f-q" type="search" placeholder="文号 / 发文名称 / 被处理人 / 经销商 / 问题 / 处理结果" autocomplete="off">
+          </label>
+        </div>
+        <div class="filter-row filter-row-2">
+          <div class="hint-text" id="v-f-hint">处分类型含：通报批评、书面警告、降职（级）/降薪、辞退；免职、经济处理、经销商处理等列“其他处理”。</div>
+          <div class="filter-summary">
+            <span id="v-cases-count" class="count-text"></span>
+            <button id="v-f-reset" class="link-btn" type="button">重置筛选</button>
+          </div>
+        </div>
+      </div>
+      <div id="v-cases-list"></div>
+      <div id="v-cases-pager" class="pager"></div>
+    </section>
+
+    <!-- 违规违纪：人员累计 -->
+    <section id="v-tab-people" class="tab-panel" hidden>
+      <div class="filter-card">
+        <div class="filter-row">
+          <div class="seg" id="v-p-role" role="group" aria-label="人员角色"></div>
+          <label class="field">
+            <span>处分 / 处理</span>
+            <select id="v-p-level"></select>
+          </label>
+          <label class="field field-grow">
+            <span>搜索人员</span>
+            <input id="v-p-q" type="search" placeholder="姓名 / 角色 / 公司 / 文号" autocomplete="off">
+          </label>
+          <label class="field">
+            <span>排序</span>
+            <select id="v-p-sort">
+              <option value="count">记录数 ↓</option>
+              <option value="level">最高处分 ↓</option>
+              <option value="fine">罚款金额 ↓</option>
+              <option value="recent">最近记录 ↓</option>
+              <option value="name">姓名 A→Z</option>
+            </select>
+          </label>
+        </div>
+        <div class="filter-summary filter-summary-2">
+          <span id="v-people-count" class="count-text"></span>
+          <span class="hint-text">同一人按姓名归并；经销商单列，不适用员工处分累计升级。点击查看时间线与下一次处分推算。</span>
+        </div>
+      </div>
+      <div id="v-people-list"></div>
+      <div id="v-people-pager" class="pager"></div>
+    </section>
+
+    <!-- 违规违纪：处分推算 -->
+    <section id="v-tab-calc" class="tab-panel" hidden>
+      <div class="calc-grid">
+        <article class="panel">
+          <header class="panel-head">
+            <div>
+              <p class="panel-eyebrow">《员工违规违纪管理办法（试行）》第十四、十五、十六条</p>
+              <h2>下一次处分推算</h2>
+            </div>
+          </header>
+          <p class="panel-desc">选择台账内人员和本次拟定的基础处分，系统按 <b>同一年度累计升级</b> 与 <b>处分保留期内再犯</b> 两条规则取较严结果，给出建议最终处分。仅计入通报批评、书面警告、降职（级）/降薪、辞退；免职、经济处理、警示等不计入累计。</p>
+          <div class="form-grid">
+            <label class="field field-wide">
+              <span>选择人员（员工）</span>
+              <select id="v-c-person"></select>
+            </label>
+            <label class="field">
+              <span>本次拟定处分</span>
+              <select id="v-c-level">
+                <option value="1">通报批评</option>
+                <option value="2">书面警告</option>
+                <option value="3">降职（级）、降薪</option>
+                <option value="4">辞退</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>拟处理日期</span>
+              <input id="v-c-date" type="date">
+            </label>
+            <div class="field field-action">
+              <span>&nbsp;</span>
+              <button id="v-c-run" class="btn-primary" type="button">开始推算</button>
+            </div>
+          </div>
+          <div id="v-c-result" class="result-slot"></div>
+        </article>
+
+        <article class="panel">
+          <header class="panel-head">
+            <div>
+              <p class="panel-eyebrow">制度速查</p>
+              <h2>累计升级与保留期再犯规则</h2>
+            </div>
+          </header>
+          <div class="v-rule-grid">
+            <div class="v-rule-card">
+              <h3>年度内累计升级（第十四条）</h3>
+              <ul>
+                <li>年度内 <b>3 次通报批评</b> → 升为 <b>书面警告</b></li>
+                <li>年度内 <b>3 次书面警告</b> → 升为 <b>降职（级）、降薪</b></li>
+                <li>已受降职/降薪，年度内再受 <b>书面警告及以上</b> → <b>辞退</b></li>
+              </ul>
+            </div>
+            <div class="v-rule-card">
+              <h3>处分保留期内再犯（第十五条）</h3>
+              <table class="srule-table">
+                <thead><tr><th>原处分（在保留期内）</th><th>本次通报批评</th><th>本次书面警告及以上</th></tr></thead>
+                <tbody>
+                  <tr><td>通报批评（保留 1 个月）</td><td>书面警告</td><td>书面警告→降职（级）、降薪</td></tr>
+                  <tr><td>书面警告（保留 3 个月）</td><td>书面警告并延长保留期 1 个月</td><td>降职（级）、降薪</td></tr>
+                  <tr><td>降职/降薪（保留 3–12 个月）</td><td>降职/降薪并延长保留期 1 个月</td><td>辞退</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+          <p class="panel-desc" style="margin-top:12px">以上为制度推算辅助，存在主动交代、配合调查、挽回损失或伪造证据、团伙违规等从轻/从重情形时，仍需人工复核。降职/降薪保留期如写明执行期，以写明期限为准，否则按 3 个月下限推算。</p>
+        </article>
+      </div>
+    </section>
+
+    <!-- 违规违纪：制度依据 -->
+    <section id="v-tab-policy" class="tab-panel" hidden>
+      <div id="v-policy-content"></div>
+    </section>
+
   </main>
 
   <footer class="footer">
@@ -281,6 +490,6 @@
 <div id="toast" class="toast" hidden></div>
 
 <script src="pako.min.js"></script>
-<script src="app.js?v=20261217c"></script>
+<script src="app.js?v=20261221a"></script>
 </body>
 </html>
