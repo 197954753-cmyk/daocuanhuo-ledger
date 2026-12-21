@@ -298,6 +298,81 @@ def add_persons(case, row, issue, source_year):
                     case["dataWarnings"].append(warning)
 
 
+def apply_amount_corrections(cases):
+    """按处理决定原文更正台账手填金额的错漏（2026-12-21 核对）。"""
+
+    def case_of(sheet, doc_key):
+        for c in cases:
+            if c["sourceSheet"] == sheet and doc_key in c["documentNumber"]:
+                return c
+        raise KeyError(f"case not found: {sheet} {doc_key}")
+
+    def person_of(case, name, category=None):
+        target = compact_name(name)
+        for p in case["persons"]:
+            if compact_name(p["name"]) == target and (category is None or p["roleCategory"] == category):
+                return p
+        raise KeyError(f"person not found: {name} in {case['documentNumber']}")
+
+    def warn(case, text):
+        if text not in case["dataWarnings"]:
+            case["dataWarnings"].append(text)
+
+    def set_amount(case, name, *, category=None, fine=None, comp=None):
+        p = person_of(case, name, category)
+        if fine is not None:
+            p["fine"] = round(float(fine), 2)
+        if comp is not None:
+            p["compensation"] = round(float(comp), 2)
+        return p
+
+    # 1) 省内5（55号）：两家经销商“各处5000元经济处罚”属罚款，原表手填在退赔列
+    c = case_of("省内", "〕55号")
+    set_amount(c, "馋嘴猫批发部", category="dealer", fine=5000, comp=0)
+    set_amount(c, "富利综合门市部", category="dealer", fine=5000, comp=0)
+    warn(c, "金额核对：处理决定为两家经销商“各处5000元经济处罚”（合计10,000元），原表手填在退赔列，已改列计入罚款。")
+
+    # 2) 西安3（41号）：原文经济处罚720元，原表手填500元
+    c = case_of("西安", "〕41号")
+    set_amount(c, "大荔县朝邑镇川女烟酒商贸", category="dealer", fine=720)
+    warn(c, "金额核对：处理决定载明“处本次倒窜货货值0.5倍经济处罚计720元”，原表手填500元，已按原文更正为720元。")
+
+    # 3) 银川1（22号）：张海银责令退还虚报费用4046元，原表漏填
+    c = case_of("银川", "〕22号")
+    set_amount(c, "张海银", comp=4046)
+    warn(c, "金额核对：处理决定责成张海银“退还虚报费用4046元”，原表漏填，已补计入退赔。")
+
+    # 4) 银川8（53号）：冯路玉退赔1240元无原文依据（1,091.2元系周雅琪且已离职不予追回）
+    c = case_of("银川", "〕53号")
+    set_amount(c, "冯路玉", comp=0)
+    warn(c, "金额核对：原表给冯路玉手填退赔1,240元，处理决定仅给予书面警告、未载明退赔；文中1,091.2元系周雅琪且注明已离职不予追回，已剔除1,240元。")
+
+    # 5) 银川7（44号）：宋四军仅通报批评，原表手填罚款300元
+    c = case_of("银川", "〕44号")
+    set_amount(c, "宋四军", fine=0)
+    warn(c, "金额核对：原表给宋四军手填罚款300元，处理决定仅载明“通报批评”；贾世强两项罚款合计300元，已剔除宋四军300元。")
+
+    # 6) 省内18（154号）：原文1,427.2元，原表手填1,427元
+    c = case_of("省内", "〕154号")
+    set_amount(c, "康志斌", comp=1427.2)
+    warn(c, "金额核对：处理决定载明康志斌承担损失20%即1,427.2元，原表手填1,427元，已按原文补正0.2元。")
+
+    # 7) 省内13（298号）：张灵成仅通报批评，原表手填退赔450元
+    c = case_of("省内", "〕298号")
+    set_amount(c, "张灵成", comp=0)
+    warn(c, "金额核对：原表给张灵成手填退赔450元，处理决定仅载明“通报批评”（杨文霞、岳雪雯各罚款150元已另计），已剔除450元。")
+
+    # 以下仅提示存疑，不改金额
+    c = case_of("省内", "〕316号")
+    warn(c, "金额核对：马建虎与杨小明共用合并的处理结果格（原文仅点名杨小明，罚款200元），马建虎200元罚款存疑，暂按原表保留。")
+
+    c = case_of("西安", "〕22号")
+    warn(c, "金额核对：原表手填经销商罚款28,778元、退赔6,419元，处理决定仅载明“费用10001元不予兑付”，未载明上述金额，无法据原文核对，暂按手填保留，请业务确认。")
+
+    c = case_of("省内", "〕86号")
+    warn(c, "金额核对：处理决定载明“羚盛超市退回万商政策奖励4446元”，台账经销商名称填“合作市羚惠超市”，请确认是否同一主体。")
+
+
 def parse_violation_workbook(path):
     wb = openpyxl.load_workbook(path, data_only=True, read_only=False)
     m = re.search(r"(20\d{2})", Path(path).name)
@@ -360,6 +435,8 @@ def parse_violation_workbook(path):
             if detail:
                 person["roleDetail"] = detail
                 person["isRegionalManager"] = detail in {"大区经理", "大区副经理"}
+
+    apply_amount_corrections(cases)
 
     for idx, case in enumerate(cases, start=1):
         case["index"] = idx
