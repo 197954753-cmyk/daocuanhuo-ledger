@@ -965,6 +965,28 @@
   }
 
   /* ---------------- 累计认定计算器 ---------------- */
+  // 被窜货（发现）区域：取 tr 的大区段，如“徽成大区/礼县”→ 徽成大区
+  function caseRegion(c) {
+    const t = String((c && c.tr) || '').trim();
+    return t ? (t.split('/')[0].trim() || t) : '';
+  }
+  function regionOptions() {
+    const set = new Set();
+    const years = (state.payload && state.payload.years) || {};
+    Object.keys(years).forEach((y) => {
+      ((years[y] && years[y].cases) || []).forEach((c) => { const r = caseRegion(c); if (r) set.add(r); });
+    });
+    if (!set.size) state.cases.forEach((c) => { const r = caseRegion(c); if (r) set.add(r); });
+    return Array.from(set).sort((a, b) => a.localeCompare(b, 'zh-CN'));
+  }
+  function fillCalcRegionOptions() {
+    const sel = $('#c-region');
+    if (!sel) return;
+    const cur = sel.value;
+    const regions = regionOptions();
+    sel.innerHTML = `<option value="">— 请选择本次发现区域 —</option>` + regions.map((r) => `<option value="${esc(r)}">${esc(r)}</option>`).join('');
+    if (cur && regions.indexOf(cur) !== -1) sel.value = cur;
+  }
   function fillCalcKindOptions() {
     const sel = $('#c-kind');
     if (!sel || sel.options.length) return;
@@ -992,6 +1014,7 @@
     fillCalcKindOptions();
     fillCalcPersonOptions();
     fillCalcUnitOptions();
+    fillCalcRegionOptions();
     if ($('#c-qty').value === '') $('#c-qty').value = '2';
     // 场景推算
     const scenarioSel = $('#r-scenario');
@@ -1000,7 +1023,7 @@
     scenarioSel.innerHTML = policy.scenarios.map((s) => `<option value="${esc(s.id)}">${esc(s.label)}</option>`).join('');
     if (cur && getScenario(cur)) scenarioSel.value = cur;
     toggleRate();
-    if (!$('#c-result').dataset.done) $('#c-result').innerHTML = `<div class="cr-tip">选择对象与事业部后点击「开始核算」，系统将汇总本年度已有记录并判定本次应按处罚文件还是整改处理。</div>`;
+    if (!$('#c-result').dataset.done) $('#c-result').innerHTML = `<div class="cr-tip">选择对象、事业部与本次发现区域后点击「开始核算」，系统将汇总本年度已有记录，按第七条区分同一区域 / 不同区域判定本次应按处罚文件还是整改处理。</div>`;
     if (!$('#r-result').dataset.done) runScenarioCalc();
     if ($('#c-result').dataset.done) runRecognition();
   }
@@ -1008,7 +1031,15 @@
   function updateCalcPersonState() {
     const manual = $('#c-person').value === '__manual__';
     $('#c-manual-wrap').hidden = !manual;
-    if (manual) $('#c-manual').focus();
+    if (manual) { $('#c-manual').focus(); return; }
+    const p = state.personByKey.get($('#c-person').value);
+    const regionSel = $('#c-region');
+    if (p && regionSel && p.caseList.length) {
+      const unit = $('#c-unit') ? $('#c-unit').value : '';
+      const list = unit ? p.caseList.filter((c) => c.unit === unit) : p.caseList;
+      const r = caseRegion(list[0] || p.caseList[0]);
+      if (r) regionSel.value = r;
+    }
   }
 
   function personCasesForUnit(p, unit) {
@@ -1023,6 +1054,7 @@
     const personKey = $('#c-person').value;
     const manual = personKey === '__manual__';
     const unit = $('#c-unit').value;
+    const region = ($('#c-region') && $('#c-region').value || '').trim();
     const qty = Math.max(0, Number($('#c-qty').value) || 0);
     let p = null;
     let displayName = '';
@@ -1037,14 +1069,27 @@
       toast('请先选择对象，或选择「手动输入名称」');
       return;
     }
+    if (!region) { toast('请选择本次发现区域（被窜货大区）'); return; }
     const history = personCasesForUnit(p, unit);
     const n0 = history.length;
     const q0 = history.reduce((s, c) => s + (c.q || 0), 0);
     const totalN = n0 + 1;
     const totalQ = Math.round((q0 + qty) * 100) / 100;
-    const tCount = totalN >= 3;
+
+    // 第七条区分：① 同一区域发现 → 数量 5 箱及以上认定；② 不同区域发现 → 3 次及以上，或累计 5 箱及以上认定
+    const regionStat = {};
+    history.forEach((c) => {
+      const r = caseRegion(c) || '未注明区域';
+      const s = regionStat[r] || (regionStat[r] = { n: 0, q: 0 });
+      s.n += 1; s.q = Math.round((s.q + (c.q || 0)) * 100) / 100;
+    });
+    if (!regionStat[region]) regionStat[region] = { n: 0, q: 0 };
+    const regionKeys = Object.keys(regionStat);
+    const regions = regionKeys.filter((r) => r !== '未注明区域');
+    const sameRegion = regions.length <= 1;
     const tQty = totalQ >= 5;
-    const punish = tCount || tQty;
+    const tCount = totalN >= 3;
+    const punish = sameRegion ? tQty : (tCount || tQty);
     const roleName = roleLabel(kind);
     const escName = esc(displayName);
     const scopeName = unit || '未分事业部';
@@ -1055,18 +1100,34 @@
       <div class="cr-fig"><b>${fmtInt(totalN)}</b><span>含本次累计次数</span></div>
       <div class="cr-fig"><b>${fmtQty(totalQ)}</b><span>含本次累计数量（箱）</span></div>`;
 
-    const condCount = `累计次数 ${totalN} 次（门槛 3 次）：<b>${tCount ? '已达标' : '未达标'}</b>`;
     const condQty = `累计数量 ${fmtQty(totalQ)} 箱（门槛 5 箱）：<b>${tQty ? '已达标' : '未达标'}</b>`;
+    const condCount = sameRegion
+      ? `同一区域不按次数认定（3 次门槛仅适用于不同区域）`
+      : `累计次数 ${totalN} 次（门槛 3 次）：<b>${tCount ? '已达标' : '未达标'}</b>`;
+    const condLine = sameRegion ? condQty : `${condCount}；${condQty}`;
+    const regionChips = regionKeys.map((r) => {
+      const s = regionStat[r];
+      const n = s.n + (r === region ? 1 : 0);
+      const q = Math.round((s.q + (r === region ? qty : 0)) * 100) / 100;
+      return `<span class="chip">${esc(r)} · ${fmtInt(n)}次 · ${fmtQty(q)}箱</span>`;
+    }).join('');
+    const article = sameRegion ? '第七条第1项（同一区域：数量达到 5 箱及以上认定）' : '第七条第2项（不同区域：达到 3 次及以上，或累计达到 5 箱及以上认定）';
+    const regionLine = `<div class="cr-line"><b>发现区域</b>（含本次）：<b>${sameRegion ? '同一区域' : `不同区域（${regions.length} 个）`}</b> → 适用${article}</div>
+      <div class="cr-pill-list" style="margin-top:4px">${regionChips}</div>`;
     let verdictLine;
     if (punish) {
       const hits = [];
-      if (tCount) hits.push(`年度累计 ${totalN} 次，达到「3 次及以上」`);
-      if (tQty) hits.push(`年度累计 ${fmtQty(totalQ)} 箱，达到「5 箱及以上」`);
-      verdictLine = `<div class="cr-line"><span class="em">认定违反倒窜货管理规定</span>：${hits.join('；')}。本次应按<b>处罚文件</b>处理。</div>`;
+      if (tQty) hits.push(`累计数量 ${fmtQty(totalQ)} 箱，达到「5 箱及以上」`);
+      if (!sameRegion && tCount) hits.push(`年度累计 ${totalN} 次，达到「3 次及以上」`);
+      verdictLine = `<div class="cr-line"><span class="em">认定违反倒窜货管理规定</span>（${sameRegion ? '同一区域' : '不同区域'}）：${hits.join('；')}。本次应按<b>处罚文件</b>处理。</div>`;
     } else {
-      const needN = 3 - totalN;
       const needQ = Math.round((5 - totalQ) * 100) / 100;
-      verdictLine = `<div class="cr-line">尚未达到累计认定条件：还差 <b>${needN}</b> 次，或 <b>${fmtQty(needQ)}</b> 箱。本次按<b>整改</b>处理（规劝整改 / 限期整改），本次记录纳入年度累计。</div>`;
+      if (sameRegion) {
+        verdictLine = `<div class="cr-line">尚未达到同一区域认定条件：还差 <b>${fmtQty(needQ)}</b> 箱（同一区域按数量 5 箱及以上认定）。本次按<b>整改</b>处理（规劝整改 / 限期整改），本次记录纳入年度累计；后续若在其他区域发现，改按「3 次或 5 箱」标准判定。</div>`;
+      } else {
+        const needN = 3 - totalN;
+        verdictLine = `<div class="cr-line">尚未达到不同区域认定条件：还差 <b>${needN}</b> 次，或 <b>${fmtQty(needQ)}</b> 箱。本次按<b>整改</b>处理（规劝整改 / 限期整改），本次记录纳入年度累计。</div>`;
+      }
     }
 
     const histDates = history.slice().sort((a, b) => (a.dt || '').localeCompare(b.dt || '')).map((c) => `<span class="chip">${esc(c.dt || '—')} · ${esc(c.k)} · ${fmtQty(c.q)}箱</span>`).join('');
@@ -1083,7 +1144,7 @@
         ${scenario.kind === 'store' ? `<div class="cr-line" style="margin-top:6px;font-size:12px;color:var(--muted)">异地开瓶率低于 30%：${esc(tier.branches[0].result)}（${esc(tier.branches[0].detail)}）<br>异地开瓶率达到 30% 及以上：${esc(tier.branches[1].result)}（${esc(tier.branches[1].detail)}）</div>` : ''}
       </div>`;
     } else {
-      ruleBlock = `<div class="cr-sub"><div class="cr-line"><b>整改处理参考</b>：按${kind === 'dealer' ? '经销商规劝整改' : '门店规劝整改 / 限期整改'}执行；本次记录纳入年度累计，触发 3 次或 5 箱后下一次按处罚文件处理。</div></div>`;
+      ruleBlock = `<div class="cr-sub"><div class="cr-line"><b>整改处理参考</b>：按${kind === 'dealer' ? '经销商规劝整改' : '门店规劝整改 / 限期整改'}执行；本次记录纳入年度累计，${sameRegion ? '同一区域累计数量达到 5 箱及以上' : '累计达到 3 次或 5 箱及以上'}时按处罚文件处理。</div></div>`;
     }
 
     const html = `<div class="calc-result">
@@ -1093,11 +1154,13 @@
       </div>
       <div class="cr-body">
         <div class="cr-figures">${figs}</div>
-        <div class="cr-line">${condCount}；${condQty}。</div>
+        <div class="cr-line">${escName} · 本次发现区域：${esc(region)}</div>
+        ${regionLine}
+        <div class="cr-line" style="margin-top:6px">${condLine}。</div>
         ${verdictLine}
         ${histDates ? `<div class="cr-sub"><div class="cr-line"><b>本年度已登记记录</b>（${fmtInt(n0)} 条）：</div><div class="cr-pill-list">${histDates}</div></div>` : `<div class="cr-line" style="color:var(--muted);margin-top:6px">本年度该事业部暂无已登记记录，本次为第 1 次。</div>`}
         ${ruleBlock}
-        <div class="cr-tip">判定口径：同一经销商 / 门店、同一事业部或产品线、自然年度累计；处罚、整改、规劝记录均计入累计。结果仅作制度辅助，请结合证据与审批。</div>
+        <div class="cr-tip">判定口径（《倒窜货管理办法》第七条）：年度内、同一经销商 / 门店、同一事业部或产品线；区域按被窜货（发现）大区判定，处罚、整改、规劝记录均计入累计。① 同一区域发现，数量达到 5 箱及以上认定；② 不同区域发现，达到 3 次及以上或累计数量达到 5 箱及以上认定。结果仅作制度辅助，请结合证据与审批。</div>
       </div>
     </div>`;
     const slot = $('#c-result');
@@ -1190,8 +1253,8 @@
       <p>本页台账与处罚档位推算依据上述管理办法整理，覆盖经销商、签约门店、业务员、大区经理及用户工程 / BC 联动费用支持类倒窜货场景。推算结果仅作为制度辅助，最终处理以正式审批文件为准。</p>
     </div>`);
     html.push(`<div class="policy-note-grid">
-      <div class="policy-note"><h3>年度累计认定（第七条）</h3><p>年度内在不同区域发现溯源为同一经分销商或终端门店倒窜货，数量达到 <b>3 次及以上</b>，或累计倒窜货数量达到 <b>5 箱及以上</b>的，认定违反倒窜货管理规定，按处罚文件处理；未达到的按整改处理。</p></div>
-      <div class="policy-note"><h3>累计口径</h3><p>累计次数与箱数按<b>自然年度</b>、按<b>事业部 / 产品线</b>独立核算；同一经销商负责人相同但分属不同事业部、不同产品线的，不合并累计。同一主体更换商号的，历史记录归入当前商号，并在记录中保留原登记商号。</p></div>
+      <div class="policy-note"><h3>年度累计认定（第七条）</h3><p>① 年度内在<b>同一区域</b>发现溯源为同一经分销商或终端门店倒窜货，数量达到 <b>5 箱及以上</b>，认定违反倒窜货管理规定，给予处罚；② 年度内在<b>不同区域</b>发现溯源为同一经分销商或终端门店倒窜货，数量达到 <b>3 次及以上</b>，或累计倒窜货数量达到 <b>5 箱及以上</b>，认定违反倒窜货管理规定，给予处罚。认定后按处罚文件处理，未达到的按整改处理。</p></div>
+      <div class="policy-note"><h3>累计口径</h3><p>累计按<b>自然年度</b>、按<b>事业部 / 产品线</b>独立核算；同一经销商负责人相同但分属不同事业部、不同产品线的，不合并累计。区域按<b>被窜货（发现）区域所属大区</b>判定：本年度记录（含本次）均在同一个大区为“同一区域”，涉及两个及以上大区为“不同区域”。同一主体更换商号的，历史记录归入当前商号，并在记录中保留原登记商号。</p></div>
       <div class="policy-note"><h3>台账口径</h3><p>窜货门店栏为“/”的，按<b>经销商自销倒窜货</b>处理，不生成门店对象；用户工程 / BC 联动费用酒（赠送、品鉴）归入<b>专项倒窜货</b>，不作为普通门店对象累计。</p></div>
     </div>`);
     policy.scenarios.forEach((s) => {
@@ -2175,6 +2238,7 @@
       updateCalcPersonState();
     });
     $('#c-person').addEventListener('change', updateCalcPersonState);
+    if ($('#c-unit')) $('#c-unit').addEventListener('change', updateCalcPersonState);
     $('#c-run').addEventListener('click', runRecognition);
     $('#r-scenario').addEventListener('change', () => { toggleRate(); runScenarioCalc(); });
     $('#r-run').addEventListener('click', runScenarioCalc);
