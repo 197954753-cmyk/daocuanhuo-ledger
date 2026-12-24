@@ -9,7 +9,7 @@
 <meta name="format-detection" content="telephone=no">
 <title>市场督察部工作台账</title>
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="styles.css?v=20261224a">
+<link rel="stylesheet" href="styles.css?v=20261224b">
 </head>
 <body>
 
@@ -241,7 +241,7 @@
               <h2>本次查收，按处罚还是按整改？</h2>
             </div>
           </header>
-          <p class="panel-desc">依据第七条区分两种情形：① 年度内在<b>同一区域</b>发现溯源为同一经销商或门店倒窜货，数量达到 <b>5 箱及以上</b>的，认定违反倒窜货管理规定；② 年度内在<b>不同区域</b>发现溯源为同一经销商或门店倒窜货，达到 <b>3 次及以上</b>，或累计数量达到 <b>5 箱及以上</b>的，认定违反倒窜货管理规定。认定的按处罚文件处理，未达到的按整改处理。系统自动汇总本年度该对象已登记的记录进行判定。</p>
+          <p class="panel-desc">依据第七条区分两种情形：① 年度内在<b>同一区域</b>发现溯源为同一经销商或门店倒窜货，数量达到 <b>5 箱及以上</b>的，认定违反倒窜货管理规定；② 年度内在<b>不同区域</b>发现溯源为同一经销商或门店倒窜货，达到 <b>3 次及以上</b>，或累计数量达到 <b>5 箱及以上</b>的，认定违反倒窜货管理规定。认定的按处罚文件处理，未达到的按整改处理。累计按<b>销售公司 × 事业部</b>分别核算，系统自动汇总本年度该对象在本公司、本事业部已登记的记录进行判定。</p>
           <div class="form-grid">
             <label class="field">
               <span>对象类型</span>
@@ -250,6 +250,10 @@
             <label class="field field-wide">
               <span>对象</span>
               <select id="c-person"></select>
+            </label>
+            <label class="field">
+              <span>销售公司</span>
+              <select id="c-company"></select>
             </label>
             <label class="field">
               <span>事业部 / 产品线</span>
@@ -494,6 +498,6 @@
 <div id="toast" class="toast" hidden></div>
 
 <script src="pako.min.js"></script>
-<script src="app.js?v=20261224a"></script>
+<script src="app.js?v=20261224b"></script>
 </body>
 </html>

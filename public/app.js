@@ -987,6 +987,43 @@
     sel.innerHTML = `<option value="">— 请选择本次发现区域 —</option>` + regions.map((r) => `<option value="${esc(r)}">${esc(r)}</option>`).join('');
     if (cur && regions.indexOf(cur) !== -1) sel.value = cur;
   }
+  function companyOptions() {
+    const set = new Set();
+    const years = (state.payload && state.payload.years) || {};
+    Object.keys(years).forEach((y) => {
+      ((years[y] && years[y].cases) || []).forEach((c) => { if (c.co) set.add(c.co); });
+    });
+    const preferred = ['省内销售公司', '西安销售公司', '银川销售公司', '青海销售公司', '其他公司'];
+    return Array.from(set).sort((a, b) => {
+      const ia = preferred.indexOf(a), ib = preferred.indexOf(b);
+      if (ia !== -1 || ib !== -1) return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
+      return a.localeCompare(b, 'zh-CN');
+    });
+  }
+  function unitsForCompany(company) {
+    const set = new Set();
+    const years = (state.payload && state.payload.years) || {};
+    Object.keys(years).forEach((y) => {
+      ((years[y] && years[y].cases) || []).forEach((c) => {
+        if (!company || c.co === company) set.add(unitOf(c));
+      });
+    });
+    if (!set.size) set.add('未分事业部');
+    const preferred = ['年份产品事业部', '柔和产品事业部', '星级产品事业部', '能量产品事业部', '金奖事业部'];
+    return Array.from(set).sort((a, b) => {
+      const ia = preferred.indexOf(a), ib = preferred.indexOf(b);
+      if (ia !== -1 || ib !== -1) return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
+      return a.localeCompare(b, 'zh-CN');
+    });
+  }
+  function fillCalcCompanyOptions() {
+    const sel = $('#c-company');
+    if (!sel) return;
+    const cur = sel.value;
+    const list = companyOptions();
+    sel.innerHTML = `<option value="">— 请选择销售公司 —</option>` + list.map((c) => `<option value="${esc(c)}">${esc(c)}</option>`).join('');
+    if (cur && list.indexOf(cur) !== -1) sel.value = cur;
+  }
   function fillCalcKindOptions() {
     const sel = $('#c-kind');
     if (!sel || sel.options.length) return;
@@ -1004,15 +1041,17 @@
   function fillCalcUnitOptions() {
     const sel = $('#c-unit');
     if (!sel) return;
-    const units = allUnits();
+    const company = $('#c-company') ? $('#c-company').value : '';
+    const units = unitsForCompany(company);
     const cur = sel.value;
     sel.innerHTML = units.map((u) => `<option value="${esc(u)}">${esc(u)}</option>`).join('');
-    if (units.includes(cur)) sel.value = cur;
+    if (units.indexOf(cur) !== -1) sel.value = cur;
   }
 
   function renderCalcInit() {
     fillCalcKindOptions();
     fillCalcPersonOptions();
+    fillCalcCompanyOptions();
     fillCalcUnitOptions();
     fillCalcRegionOptions();
     if ($('#c-qty').value === '') $('#c-qty').value = '2';
@@ -1023,7 +1062,7 @@
     scenarioSel.innerHTML = policy.scenarios.map((s) => `<option value="${esc(s.id)}">${esc(s.label)}</option>`).join('');
     if (cur && getScenario(cur)) scenarioSel.value = cur;
     toggleRate();
-    if (!$('#c-result').dataset.done) $('#c-result').innerHTML = `<div class="cr-tip">选择对象、事业部与本次发现区域后点击「开始核算」，系统将汇总本年度已有记录，按第七条区分同一区域 / 不同区域判定本次应按处罚文件还是整改处理。</div>`;
+    if (!$('#c-result').dataset.done) $('#c-result').innerHTML = `<div class="cr-tip">选择对象、销售公司、事业部与本次发现区域后点击「开始核算」，系统将汇总本年度该对象在本公司、本事业部已有记录，按第七条区分同一区域 / 不同区域判定本次应按处罚文件还是整改处理。</div>`;
     if (!$('#r-result').dataset.done) runScenarioCalc();
     if ($('#c-result').dataset.done) runRecognition();
   }
@@ -1033,19 +1072,45 @@
     $('#c-manual-wrap').hidden = !manual;
     if (manual) { $('#c-manual').focus(); return; }
     const p = state.personByKey.get($('#c-person').value);
+    if (!p || !p.caseList.length) return;
+    const compSel = $('#c-company');
+    const unitSel = $('#c-unit');
+    if (compSel) {
+      const counts = {};
+      p.caseList.forEach((c) => { if (c.co) counts[c.co] = (counts[c.co] || 0) + 1; });
+      const cos = Object.keys(counts);
+      if (cos.length && (!compSel.value || !counts[compSel.value])) {
+        cos.sort((a, b) => counts[b] - counts[a]);
+        compSel.value = cos[0];
+      }
+    }
+    const company = compSel ? compSel.value : '';
+    if (unitSel) {
+      const units = unitsForCompany(company);
+      const prev = unitSel.value;
+      let want = units.indexOf(prev) !== -1 ? prev : '';
+      if (!want) {
+        const ucount = {};
+        p.caseList.forEach((c) => { if ((!company || c.co === company) && c.unit) ucount[c.unit] = (ucount[c.unit] || 0) + 1; });
+        const best = Object.keys(ucount).sort((a, b) => ucount[b] - ucount[a])[0];
+        want = best && units.indexOf(best) !== -1 ? best : units[0];
+      }
+      fillCalcUnitOptions();
+      if (want) unitSel.value = want;
+    }
     const regionSel = $('#c-region');
-    if (p && regionSel && p.caseList.length) {
-      const unit = $('#c-unit') ? $('#c-unit').value : '';
-      const list = unit ? p.caseList.filter((c) => c.unit === unit) : p.caseList;
+    if (regionSel) {
+      const unit = unitSel ? unitSel.value : '';
+      const list = p.caseList.filter((c) => (!company || c.co === company) && (!unit || c.unit === unit));
       const r = caseRegion(list[0] || p.caseList[0]);
       if (r) regionSel.value = r;
     }
   }
 
-  function personCasesForUnit(p, unit) {
+  // 累计口径：按销售公司 × 事业部（未分事业部的公司以公司为单元）分别核算
+  function personCasesForScope(p, company, unit) {
     if (!p) return [];
-    if (!unit) return p.caseList;
-    return p.caseList.filter((c) => c.unit === unit);
+    return p.caseList.filter((c) => (!company || c.co === company) && (!unit || c.unit === unit));
   }
 
   function runRecognition() {
@@ -1053,6 +1118,7 @@
     const kind = $('#c-kind').value;
     const personKey = $('#c-person').value;
     const manual = personKey === '__manual__';
+    const company = $('#c-company') ? $('#c-company').value : '';
     const unit = $('#c-unit').value;
     const region = ($('#c-region') && $('#c-region').value || '').trim();
     const qty = Math.max(0, Number($('#c-qty').value) || 0);
@@ -1069,8 +1135,9 @@
       toast('请先选择对象，或选择「手动输入名称」');
       return;
     }
+    if (!company) { toast('请选择销售公司'); return; }
     if (!region) { toast('请选择本次发现区域（被窜货大区）'); return; }
-    const history = personCasesForUnit(p, unit);
+    const history = personCasesForScope(p, company, unit);
     const n0 = history.length;
     const q0 = history.reduce((s, c) => s + (c.q || 0), 0);
     const totalN = n0 + 1;
@@ -1092,7 +1159,7 @@
     const punish = sameRegion ? tQty : (tCount || tQty);
     const roleName = roleLabel(kind);
     const escName = esc(displayName);
-    const scopeName = unit || '未分事业部';
+    const scopeName = `${company} · ${unit || '未分事业部'}`;
 
     const figs = `
       <div class="cr-fig"><b>${fmtInt(n0)}</b><span>本年度已登记次数</span></div>
@@ -1158,9 +1225,9 @@
         ${regionLine}
         <div class="cr-line" style="margin-top:6px">${condLine}。</div>
         ${verdictLine}
-        ${histDates ? `<div class="cr-sub"><div class="cr-line"><b>本年度已登记记录</b>（${fmtInt(n0)} 条）：</div><div class="cr-pill-list">${histDates}</div></div>` : `<div class="cr-line" style="color:var(--muted);margin-top:6px">本年度该事业部暂无已登记记录，本次为第 1 次。</div>`}
+        ${histDates ? `<div class="cr-sub"><div class="cr-line"><b>本年度已登记记录</b>（${fmtInt(n0)} 条，限 ${esc(scopeName)}）：</div><div class="cr-pill-list">${histDates}</div></div>` : `<div class="cr-line" style="color:var(--muted);margin-top:6px">本年度「${esc(scopeName)}」暂无已登记记录，本次为第 1 次。</div>`}
         ${ruleBlock}
-        <div class="cr-tip">判定口径（《倒窜货管理办法》第七条）：年度内、同一经销商 / 门店、同一事业部或产品线；区域按被窜货（发现）大区判定，处罚、整改、规劝记录均计入累计。① 同一区域发现，数量达到 5 箱及以上认定；② 不同区域发现，达到 3 次及以上或累计数量达到 5 箱及以上认定。结果仅作制度辅助，请结合证据与审批。</div>
+        <div class="cr-tip">判定口径（《倒窜货管理办法》第七条）：按自然年度、<b>销售公司 × 事业部（产品线）</b>分别累计，同一经销商 / 门店跨公司、跨事业部的记录不合并计入；区域按被窜货（发现）大区判定，处罚、整改、规劝记录均计入累计。① 同一区域发现，数量达到 5 箱及以上认定；② 不同区域发现，达到 3 次及以上或累计数量达到 5 箱及以上认定。结果仅作制度辅助，请结合证据与审批。</div>
       </div>
     </div>`;
     const slot = $('#c-result');
@@ -1254,7 +1321,7 @@
     </div>`);
     html.push(`<div class="policy-note-grid">
       <div class="policy-note"><h3>年度累计认定（第七条）</h3><p>① 年度内在<b>同一区域</b>发现溯源为同一经分销商或终端门店倒窜货，数量达到 <b>5 箱及以上</b>，认定违反倒窜货管理规定，给予处罚；② 年度内在<b>不同区域</b>发现溯源为同一经分销商或终端门店倒窜货，数量达到 <b>3 次及以上</b>，或累计倒窜货数量达到 <b>5 箱及以上</b>，认定违反倒窜货管理规定，给予处罚。认定后按处罚文件处理，未达到的按整改处理。</p></div>
-      <div class="policy-note"><h3>累计口径</h3><p>累计按<b>自然年度</b>、按<b>事业部 / 产品线</b>独立核算；同一经销商负责人相同但分属不同事业部、不同产品线的，不合并累计。区域按<b>被窜货（发现）区域所属大区</b>判定：本年度记录（含本次）均在同一个大区为“同一区域”，涉及两个及以上大区为“不同区域”。同一主体更换商号的，历史记录归入当前商号，并在记录中保留原登记商号。</p></div>
+      <div class="policy-note"><h3>累计口径</h3><p>累计按<b>自然年度</b>、按<b>销售公司 × 事业部 / 产品线</b>分别核算：同一经销商 / 门店跨公司、跨事业部的记录不合并累计；同一经销商负责人相同但分属不同事业部、不同产品线的，不合并累计。银川、青海及其他公司未划分事业部的，以对应销售公司为一个核算单元。区域按<b>被窜货（发现）区域所属大区</b>判定：本年度同一公司、同一事业部记录（含本次）均在同一个大区为“同一区域”，涉及两个及以上大区为“不同区域”。同一主体更换商号的，历史记录归入当前商号，并在记录中保留原登记商号。</p></div>
       <div class="policy-note"><h3>台账口径</h3><p>窜货门店栏为“/”的，按<b>经销商自销倒窜货</b>处理，不生成门店对象；用户工程 / BC 联动费用酒（赠送、品鉴）归入<b>专项倒窜货</b>，不作为普通门店对象累计。</p></div>
     </div>`);
     policy.scenarios.forEach((s) => {
@@ -2238,7 +2305,18 @@
       updateCalcPersonState();
     });
     $('#c-person').addEventListener('change', updateCalcPersonState);
-    if ($('#c-unit')) $('#c-unit').addEventListener('change', updateCalcPersonState);
+    if ($('#c-company')) $('#c-company').addEventListener('change', () => {
+      if ($('#c-person').value === '__manual__') fillCalcUnitOptions();
+      updateCalcPersonState();
+      if ($('#c-result').dataset.done) runRecognition();
+    });
+    if ($('#c-unit')) $('#c-unit').addEventListener('change', () => {
+      updateCalcPersonState();
+      if ($('#c-result').dataset.done) runRecognition();
+    });
+    if ($('#c-region')) $('#c-region').addEventListener('change', () => {
+      if ($('#c-result').dataset.done) runRecognition();
+    });
     $('#c-run').addEventListener('click', runRecognition);
     $('#r-scenario').addEventListener('change', () => { toggleRate(); runScenarioCalc(); });
     $('#r-run').addEventListener('click', runScenarioCalc);
