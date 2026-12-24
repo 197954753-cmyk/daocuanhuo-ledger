@@ -984,6 +984,23 @@ def parse_workbook(path):
         current = None
         current_document_number = ""
         last_product = ""
+        merged_people = {}
+        person_columns = {
+            columns.get("salesperson"),
+            columns.get("regionalManager"),
+            columns.get("salespersonAction"),
+            columns.get("regionalManagerAction"),
+        }
+        for merged_range in ws.merged_cells.ranges:
+            if merged_range.min_col not in person_columns:
+                continue
+            merged_value = ws.cell(merged_range.min_row, merged_range.min_col).value
+            if not meaningful(merged_value):
+                continue
+            for merged_row in range(merged_range.min_row, merged_range.max_row + 1):
+                for merged_col in range(merged_range.min_col, merged_range.max_col + 1):
+                    if (merged_row, merged_col) != (merged_range.min_row, merged_range.min_col):
+                        merged_people.setdefault(merged_row, {})[merged_col] = merged_value
 
         for row_number, row in enumerate(
             ws.iter_rows(
@@ -1012,6 +1029,10 @@ def parse_workbook(path):
                 row_product = last_product
             row_store = clean(get_value(row, columns["store"]))
             row_special_type = classify_special_usage(row_store)
+            if not row_special_type and row_number in merged_people:
+                for merged_col, merged_value in merged_people[row_number].items():
+                    if merged_col <= len(row) and not meaningful(row[merged_col - 1]):
+                        row[merged_col - 1] = merged_value
 
             if row_special_type:
                 context = current or {}
