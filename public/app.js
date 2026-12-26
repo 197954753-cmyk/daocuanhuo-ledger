@@ -1588,9 +1588,9 @@
     const has = stats && Number(stats.cases) > 0;
     const items = has ? [
       { v: fmtInt(stats.cases), u: '件', l: '处理文书' },
-      { v: fmtInt(stats.people), u: '人', l: '涉及人员' },
-      { v: fmtInt(stats.employees), u: '人', l: '员工' },
-      { v: fmtInt(stats.dealers), u: '家', l: '经销商' },
+      { v: fmtInt(stats.people), u: '人次', l: '涉及人员' },
+      { v: fmtInt(stats.employees), u: '人次', l: '员工' },
+      { v: fmtInt(stats.dealers), u: '家次', l: '经销商' },
       { v: fmtQty(stats.fineTotal), u: '元', l: '罚款金额' },
       { v: fmtQty(stats.compensationTotal), u: '元', l: '退赔金额' },
     ] : [
