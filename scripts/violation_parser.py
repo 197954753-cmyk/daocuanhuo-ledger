@@ -70,8 +70,20 @@ def compact_name(value):
     return squash(value).replace("（兼）", "").replace("(兼)", "")
 
 
+NAME_NOTE_RE = re.compile(r"^(.*?)[（(]([^（()）]*)[）)]$")
+
+
+def split_name_note(value):
+    """拆出姓名与括号内职务/区域备注，例如 张航（时任兰州新区大区副经理）。"""
+    text = compact_name(value)
+    match = NAME_NOTE_RE.match(text)
+    if match:
+        return match.group(1).strip(), match.group(2).strip()
+    return text, ""
+
+
 def display_name(value):
-    return compact_name(value)
+    return split_name_note(value)[0]
 
 
 def clean_doc_number(value):
@@ -148,10 +160,24 @@ def parse_fine(name, result, fallback):
 
 
 def split_names(value):
+    """按顿号/逗号拆分多名人员，但括号内的职务说明（如“总经理助理、武都大区经理”）不拆。"""
     text = clean(value)
     if not text or text in {"/", "-", "—"}:
         return []
-    parts = [part.strip() for part in re.split(r"[、，,]", text) if part.strip()]
+    parts, buf, depth = [], "", 0
+    for ch in text:
+        if ch in "（(":
+            depth += 1
+        elif ch in "）)":
+            depth = max(0, depth - 1)
+        if ch in "、，," and depth == 0:
+            if buf.strip():
+                parts.append(buf.strip())
+            buf = ""
+        else:
+            buf += ch
+    if buf.strip():
+        parts.append(buf.strip())
     return parts or [text]
 
 
@@ -263,7 +289,7 @@ def add_persons(case, row, issue, source_year):
                 case["decisionParts"].append(result_text)
         compensation = parse_amount(raw_comp)
         for raw in names:
-            name = display_name(raw)
+            name, note = split_name_note(raw)
             if not name:
                 continue
             fine = parse_fine(name, raw_result, raw_fine)
@@ -274,7 +300,12 @@ def add_persons(case, row, issue, source_year):
             else:
                 level, level_label = classify_employee(raw_result, fine, compensation)
                 role_detail = detect_role_detail(name, raw_result, issue)
-                is_regional = role_detail in {"大区经理", "大区副经理"}
+                if not role_detail and note and note != "兼":
+                    detail = re.sub(r"^时任", "", note).strip()
+                    if category == "salesperson":
+                        detail = re.sub(r"(?:业务员|经理)$", "", detail).strip()
+                    role_detail = detail
+                is_regional = bool(re.search(r"大区副?经理", role_detail or ""))
             inferred = bool(inferred_name) and compact_name(raw) == compact_name(inferred_name)
             case["persons"].append(
                 {
