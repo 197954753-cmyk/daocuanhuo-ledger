@@ -358,7 +358,7 @@
     $('#hero-title').textContent = '倒窜货处理总览';
     if (meta) {
       const histNote = meta.historicalSource && !['2026', '2027'].includes(String(y))
-        ? '<br>历史年度口径：原表单位为瓶，按 6 瓶/箱折算'
+        ? '<br>历史年度口径：原表单位为瓶，按 4 瓶/箱折算'
         : '';
       $('#hero-meta').innerHTML = `数据源：${esc(meta.sourceFile)}<br>依据《倒窜货管理办法》${esc(meta.policy.documentNumber)} · 更新 ${esc(fmtDateTime(meta.generatedAt))}${histNote}`;
     }
@@ -650,7 +650,7 @@
       ['窜货源区域', c.sr || '—'], ['被窜货区域', c.tr || '—'],
       ['经销商', c.dn || '未登记'], ['经销商负责人', c.on || '—'],
       ['窜货门店', c.sn || (c.self ? '经销商自销（无下线门店）' : '—')], ['门店类型', c.st && c.st !== '/' ? c.st : '—'],
-      ['窜货数量', `${fmtQty(c.q)} 箱${c.ob ? `（原表 ${fmtQty(c.ob)} 瓶，按 6 瓶/箱折算）` : ''}`], ['专项类型', c.spt ? `${c.spt}${c.sps ? ' · ' + c.sps : ''}${c.spr ? ' · ' + c.spr : ''}` : '—'],
+      ['窜货数量', `${fmtQty(c.q)} 箱${c.ob ? `（原表 ${fmtQty(c.ob)} 瓶，按 4 瓶/箱折算）` : ''}`], ['专项类型', c.spt ? `${c.spt}${c.sps ? ' · ' + c.sps : ''}${c.spr ? ' · ' + c.spr : ''}` : '—'],
     ];
     const grid = items.map(([k, v]) => `<div class="detail-item"><span>${esc(k)}</span><div>${esc(v)}</div></div>`).join('');
     return `<tr class="detail-row"><td colspan="8"><div class="detail-box">
