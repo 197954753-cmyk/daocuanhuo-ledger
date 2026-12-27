@@ -87,19 +87,40 @@
   }
 
   /* ---------------- 解密 ---------------- */
-  async function decodeEnv(env, password) {
-    if (!window.crypto || !window.crypto.subtle) throw new Error('no-crypto');
-    const salt = b64ToBytes(env.salt);
-    const iv = b64ToBytes(env.iv);
-    const cipher = b64ToBytes(env.data);
-    const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveKey']);
-    const key = await crypto.subtle.deriveKey(
-      { name: 'PBKDF2', salt, iterations: env.iter, hash: 'SHA-256' },
+  async function deriveAesKey(passphrase, saltBytes, iterations) {
+    const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(passphrase), 'PBKDF2', false, ['deriveKey']);
+    return crypto.subtle.deriveKey(
+      { name: 'PBKDF2', salt: saltBytes, iterations, hash: 'SHA-256' },
       base, { name: 'AES-GCM', length: 256 }, false, ['decrypt']
     );
+  }
+
+  async function decodeEnv(env, account, password) {
+    if (!window.crypto || !window.crypto.subtle) throw new Error('no-crypto');
+    let key, ivBytes, ctBytes;
+    if (env && env.wrap) {
+      // v4：多账号，账号密码解开该账号包裹的数据密钥，再用数据密钥解正文
+      const w = account && Object.prototype.hasOwnProperty.call(env.wrap, account) ? env.wrap[account] : null;
+      if (!w) throw new Error('bad-password');
+      const wrapKey = await deriveAesKey(password, b64ToBytes(w.salt), env.iter);
+      let dk;
+      try {
+        dk = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b64ToBytes(w.iv) }, wrapKey, b64ToBytes(w.data));
+      } catch (err) {
+        throw new Error('bad-password');
+      }
+      key = await crypto.subtle.importKey('raw', dk, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
+      ivBytes = b64ToBytes(env.iv);
+      ctBytes = b64ToBytes(env.data);
+    } else {
+      // v3：单密码（兼容旧数据）
+      key = await deriveAesKey(password, b64ToBytes(env.salt), env.iter);
+      ivBytes = b64ToBytes(env.iv);
+      ctBytes = b64ToBytes(env.data);
+    }
     let plainBuf;
     try {
-      plainBuf = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, cipher);
+      plainBuf = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: ivBytes }, key, ctBytes);
     } catch (err) {
       throw new Error('bad-password');
     }
@@ -127,9 +148,12 @@
     return state.envs[name];
   }
 
-  async function tryUnlock(password, silent) {
+  async function tryUnlock(rawAccount, rawPassword, silent) {
     if (state.decrypting) return;
     state.decrypting = true;
+    // 账号、密码统一去空白 + 转大写：密码字母不分大小写
+    const account = String(rawAccount || '').trim().toUpperCase();
+    const password = String(rawPassword || '').trim().toUpperCase();
     const btn = $('#login-submit');
     const errEl = $('#login-error');
     const setLoading = (on) => {
@@ -139,20 +163,20 @@
     setLoading(true);
     try {
       const [env, vEnv] = await Promise.all([loadEnv('data.enc'), loadEnv('violation.enc')]);
-      const [payload, vPayload] = await Promise.all([decodeEnv(env, password), decodeEnv(vEnv, password)]);
+      const [payload, vPayload] = await Promise.all([decodeEnv(env, account, password), decodeEnv(vEnv, account, password)]);
       initPayload(payload);
       initViolationPayload(vPayload);
       try { localStorage.setItem('dc_data_year', String(payload.meta.year || '')); } catch (e) { /* ignore */ }
       renderYearLabels();
-      try { sessionStorage.setItem('dc_pw', password); } catch (e) { /* ignore */ }
+      try { sessionStorage.setItem('dc_acc', account); sessionStorage.setItem('dc_pw', password); } catch (e) { /* ignore */ }
       enterChooser();
     } catch (err) {
       state.decrypting = false;
       setLoading(false);
-      let msg = '密码不正确，请重新输入';
+      let msg = '账号或密码不正确，请重新输入';
       if (err && err.message === 'network') msg = '台账数据加载失败，请检查网络后重试';
       else if (err && (err.message === 'no-crypto' || err.message === 'no-gzip')) msg = '当前浏览器版本不支持加密模块，请用系统浏览器（Safari / Chrome）打开';
-      if (silent) { try { sessionStorage.removeItem('dc_pw'); } catch (e) {} return; }
+      if (silent) { try { sessionStorage.removeItem('dc_acc'); sessionStorage.removeItem('dc_pw'); } catch (e) {} return; }
       errEl.textContent = msg;
       const input = $('#login-password');
       if (input) { input.focus(); input.select(); }
@@ -264,7 +288,7 @@
   }
 
   function lockApp() {
-    try { sessionStorage.removeItem('dc_pw'); } catch (e) {}
+    try { sessionStorage.removeItem('dc_acc'); sessionStorage.removeItem('dc_pw'); } catch (e) {}
     closeDrawer();
     resetCrossState();
     resetViolationState();
@@ -272,8 +296,11 @@
     $('#app-view').hidden = true;
     $('#chooser-view').hidden = true;
     $('#login-view').hidden = false;
+    const acc = $('#login-account');
+    if (acc) acc.value = '';
     const pw = $('#login-password');
-    if (pw) { pw.value = ''; pw.focus(); }
+    if (pw) pw.value = '';
+    if (acc) acc.focus();
     $('#login-error').textContent = '';
     renderYearSwitch();
     renderYearLabels();
@@ -2172,9 +2199,13 @@
     // 登录
     $('#login-form').addEventListener('submit', (e) => {
       e.preventDefault();
-      const pw = $('#login-password').value;
-      if (!pw) { $('#login-error').textContent = '请输入查阅密码'; return; }
-      tryUnlock(pw, false);
+      const accEl = $('#login-account');
+      const pwEl = $('#login-password');
+      const acc = accEl ? accEl.value.trim() : '';
+      const pw = pwEl ? pwEl.value.trim() : '';
+      if (!acc) { $('#login-error').textContent = '请输入账号'; if (accEl) accEl.focus(); return; }
+      if (!pw) { $('#login-error').textContent = '请输入密码'; if (pwEl) pwEl.focus(); return; }
+      tryUnlock(acc, pw, false);
     });
     $('#lock-btn').addEventListener('click', lockApp);
     $('#switch-ledger-btn').addEventListener('click', enterChooser);
@@ -2516,9 +2547,9 @@
     renderYearLabels();
     bindEvents();
     renderYearSwitch();
-    let saved = '';
-    try { saved = sessionStorage.getItem('dc_pw') || ''; } catch (e) { saved = ''; }
-    if (saved) tryUnlock(saved, true);
+    let savedAcc = '', savedPw = '';
+    try { savedAcc = sessionStorage.getItem('dc_acc') || ''; savedPw = sessionStorage.getItem('dc_pw') || ''; } catch (e) { savedAcc = ''; savedPw = ''; }
+    if (savedAcc && savedPw) tryUnlock(savedAcc, savedPw, true);
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
