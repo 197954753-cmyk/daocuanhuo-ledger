@@ -27,7 +27,7 @@
     </div>
     <p class="login-org">金徽酒股份有限公司 · 市场督察部</p>
     <h1 class="login-title">市场督察部工作台账</h1>
-    <p class="login-sub">违规违纪 · 倒窜货处理 · 2026 年度 · 凭密码查阅</p>
+    <p class="login-sub">违规违纪 · 倒窜货处理 · <span id="login-year-tag">2026 年度</span> · 凭密码查阅</p>
     <form id="login-form" autocomplete="off">
       <div class="login-field">
         <input id="login-password" type="password" placeholder="请输入查阅密码" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="查阅密码">
@@ -62,7 +62,7 @@
     <div class="chooser-grid">
       <button class="ledger-card" type="button" data-ledger="violation">
         <div class="lc-head">
-          <span class="lc-tag">2026 年度</span>
+          <span class="lc-tag" id="choose-violation-year">2026 年度</span>
           <span class="lc-arrow" aria-hidden="true">→</span>
         </div>
         <h2>违规违纪处理台账</h2>
@@ -71,7 +71,7 @@
       </button>
       <button class="ledger-card" type="button" data-ledger="cross">
         <div class="lc-head">
-          <span class="lc-tag">2026 年度</span>
+          <span class="lc-tag" id="choose-cross-year">2026 年度</span>
           <span class="lc-arrow" aria-hidden="true">→</span>
         </div>
         <h2>倒窜货处理台账</h2>
@@ -498,6 +498,6 @@
 <div id="toast" class="toast" hidden></div>
 
 <script src="pako.min.js"></script>
-<script src="app.js?v=20261227g"></script>
+<script src="app.js?v=20261227h"></script>
 </body>
 </html>
