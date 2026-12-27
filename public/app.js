@@ -1366,9 +1366,17 @@
     if (Number(comp) > 0) bits.push(`<div class="v-money"><span class="k">退赔</span>${fmtQty(comp)} 元</div>`);
     return bits.length ? bits.join('') : '<span class="cell-sub">—</span>';
   };
+  // 重名人员按大区/县区/公司拆分：姓名显示原名，归属显示在姓名下方，不参与搜索匹配
+  const vName = (x) => (x && (x.displayName || x.name)) || '';
   const vPersonRole = (p) => {
     const base = (p.roleLabels || []).join('、') || '—';
-    return p.roleDetails && p.roleDetails.length ? `${base}（${p.roleDetails.join('、')}）` : base;
+    const extras = [...((p.roleDetails || [])), ...(p.affiliation ? [p.affiliation] : [])];
+    return extras.length ? `${base}（${extras.join('、')}）` : base;
+  };
+  const vEntryRole = (x, sep) => {
+    const base = x.roleLabel || '';
+    const extras = [x.roleDetail, x.affiliation].filter(Boolean);
+    return extras.length ? `${base}${sep || ' · '}${extras.join('、')}` : base;
   };
   const vPersonMatchesRole = (p, role) => {
     if (!role) return true;
@@ -1414,7 +1422,7 @@
       c.persons = c.persons || [];
       c._hay = norm([
         c.documentNumber, c.documentName, c.company, c.issue, c.decision, c.remark || '',
-        ...c.persons.map((x) => `${x.name} ${x.roleLabel} ${x.roleDetail || ''} ${x.result} ${x.levelLabel}`),
+        ...c.persons.map((x) => `${vName(x)} ${x.roleLabel} ${x.roleDetail || ''} ${x.result} ${x.levelLabel}`),
       ].join(' ')).toLowerCase();
       c._levels = new Set(c.persons.map((x) => Number(x.level) || 0));
       c._cats = new Set(c.persons.map((x) => x.roleCategory));
@@ -1438,7 +1446,7 @@
       }).filter((ev) => ev.case);
       p._events.sort((a, b) => (b.date || '').localeCompare(a.date || '') || b.i - a.i);
       p._disCount = p._events.filter((ev) => ev.level >= 1 && ev.level <= 4).length;
-      p._hay = norm([p.name, ...(p.roleLabels || []), ...(p.roleDetails || []), p._isDealer ? '经销商' : '', ...p._events.map((ev) => `${ev.case.documentNumber} ${ev.case.company}`)].join(' ')).toLowerCase();
+      p._hay = norm([vName(p), ...(p.roleLabels || []), ...(p.roleDetails || []), p._isDealer ? '经销商' : '', ...p._events.map((ev) => `${ev.case.documentNumber} ${ev.case.company}`)].join(' ')).toLowerCase();
     });
     state.vPersonById = byId;
     state.vPersonByName = byName;
@@ -1765,8 +1773,8 @@
     const isOpen = state.vOpenCase === c.i;
     const chips = (c.persons || []).map((x) => {
       const matched = vChipMatched(x, f);
-      const roleTxt = x.roleLabel + (x.roleDetail ? '·' + x.roleDetail : '');
-      return `<button type="button" class="chip ${matched ? 'is-target' : ''}" data-vname="${esc(x.name)}" title="${esc(x.result || '')}"><span class="chip-role">${esc(roleTxt)}</span>${esc(x.name)} ${vBadge(x.level, x.levelLabel)}</button>`;
+      const roleTxt = vEntryRole(x, '·');
+      return `<button type="button" class="chip ${matched ? 'is-target' : ''}" data-vname="${esc(x.name)}" title="${esc(x.result || '')}"><span class="chip-role">${esc(roleTxt)}</span>${esc(vName(x))} ${vBadge(x.level, x.levelLabel)}</button>`;
     }).join('');
     return `<tr class="row-main ${isOpen ? 'is-open' : ''}" data-vi="${c.i}">
       <td class="doc-cell">
@@ -1791,13 +1799,13 @@
     }
     const personsHtml = (c.persons || []).map((x) => {
       const p = state.vPersonByName.get(x.name);
-      const roleTxt = x.roleLabel + (x.roleDetail ? ' · ' + x.roleDetail : '');
+      const roleTxt = vEntryRole(x, ' · ');
       const amtBits = [];
       if (Number(x.fine) > 0) amtBits.push(`<span>罚款 ${fmtQty(x.fine)} 元</span>`);
       if (Number(x.compensation) > 0) amtBits.push(`<span>退赔 ${fmtQty(x.compensation)} 元</span>`);
       return `<div class="v-person">
         <div class="v-person-head">
-          <button type="button" class="v-person-link" data-vname="${esc(x.name)}" title="查看累计档案"><span class="v-person-name">${esc(x.name)}</span><span class="v-person-role">${esc(roleTxt)}</span>${vBadge(x.level, x.levelLabel)}</button>
+          <button type="button" class="v-person-link" data-vname="${esc(x.name)}" title="查看累计档案"><span class="v-person-name">${esc(vName(x))}</span><span class="v-person-role">${esc(roleTxt)}</span>${vBadge(x.level, x.levelLabel)}</button>
           ${x.nameInferred ? '<span class="chip badge-soft" title="原表姓名栏为空或为“/”，依据处理结果补全">姓名补全</span>' : ''}
           <span class="v-person-amt">${amtBits.join('')}</span>
         </div>
@@ -1824,7 +1832,7 @@
 
   /* ---------- 人员累计 ---------- */
   function vPersonSearchHay(p) {
-    return p._hay || norm([p.name, ...(p.roleLabels || []), ...(p.roleDetails || [])].join(' ')).toLowerCase();
+    return p._hay || norm([vName(p), ...(p.roleLabels || []), ...(p.roleDetails || [])].join(' ')).toLowerCase();
   }
 
   function vPeopleFiltered(pf, includeRole) {
@@ -1894,7 +1902,7 @@
   function renderVPersonRow(p) {
     return `<tr class="row-main" data-vid="${esc(p.id)}">
       <td class="doc-cell">
-        <div class="cell-main">${esc(p.name)}</div>
+        <div class="cell-main">${esc(vName(p))}</div>
         <div class="cell-sub">${esc(vPersonRole(p))}</div>
       </td>
       <td class="c-hide-m c-td"><span class="badge badge-soft">${esc((p.roleLabels || []).join('、') || '—')}</span></td>
@@ -1926,7 +1934,7 @@
 
   function violationTimelineItem(p, ev) {
     const c = ev.case;
-    const roleBit = ev.entry ? `${ev.entry.roleLabel}${ev.entry.roleDetail ? ' · ' + ev.entry.roleDetail : ''}` : '';
+    const roleBit = ev.entry ? vEntryRole(ev.entry, ' · ') : '';
     const amt = ev.entry ? [
       Number(ev.entry.fine) > 0 ? `罚款 ${fmtQty(ev.entry.fine)} 元` : '',
       Number(ev.entry.compensation) > 0 ? `退赔 ${fmtQty(ev.entry.compensation)} 元` : '',
@@ -1942,7 +1950,7 @@
 
   function renderViolationDrawer(p) {
     $('#d-role').textContent = `${vPersonRole(p)} · 累计档案`;
-    $('#d-name').textContent = p.name;
+    $('#d-name').textContent = vName(p);
     const parts = [];
     parts.push(`<div class="d-stat-row d-stat-row-4">
       <div class="d-stat"><b>${fmtInt(p.caseCount)}</b><span>处理记录</span></div>
@@ -1998,7 +2006,7 @@
       return a.name.localeCompare(b.name, 'zh-CN');
     });
     sel.innerHTML = `<option value="">— 选择员工 —</option>` + emps.map((p) => {
-      const bits = [p.name, vPersonRole(p)];
+      const bits = [vName(p), vPersonRole(p)];
       bits.push(p._disCount ? `处分 ${p._disCount} 次` : '无纪律处分');
       return `<option value="${esc(p.id)}">${esc(bits.join(' · '))}</option>`;
     }).join('');
@@ -2023,7 +2031,7 @@
     if (!p) { toast('未找到该员工档案'); return; }
     if (!date) { toast('请选择拟处理日期'); return; }
     slot.innerHTML = buildRecommendationHtml(p, level, date) +
-      `<div class="cr-tip">推算对象：${esc(p.name)}（${esc(vPersonRole(p))}），本年度已计入纪律处分 ${fmtInt(p._disCount)} 次。如需修改处分等级或日期，调整后点击「开始推算」即可。</div>`;
+      `<div class="cr-tip">推算对象：${esc(vName(p))}（${esc(vPersonRole(p))}），本年度已计入纪律处分 ${fmtInt(p._disCount)} 次。如需修改处分等级或日期，调整后点击「开始推算」即可。</div>`;
     slot.dataset.done = '1';
   }
 
