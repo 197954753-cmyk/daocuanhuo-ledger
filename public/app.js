@@ -62,7 +62,7 @@
     const map = (state.meta && state.meta.roleOptions) || {};
     return map[r] || { dealer: '经销商', store: '门店', salesperson: '业务员', regional_manager: '大区经理' }[r] || r;
   };
-  const kindClass = (k) => ({ '处罚': 'badge-k1', '整改': 'badge-k2', '规劝': 'badge-k3' }[k] || 'badge-soft');
+  const kindClass = (k) => ({ '处罚': 'badge-k1', '整改': 'badge-k2', '规劝': 'badge-k3', '清收': 'badge-k4' }[k] || 'badge-soft');
   const kindBadge = (k) => `<span class="badge ${kindClass(k)}">${esc(k)}</span>`;
   const unitOf = (c) => c.unit || (c.bu || c.cu || '未分事业部');
   const unitShort = (u) => String(u || '').replace('产品事业部', '事业部');
@@ -311,7 +311,7 @@
         if (!c) return;
         p.caseList.push(c);
         p.qty += c.q || 0;
-        const u = p.byUnit[c.unit] || (p.byUnit[c.unit] = { n: 0, qty: 0, kinds: { '处罚': 0, '整改': 0, '规劝': 0 }, special: 0 });
+        const u = p.byUnit[c.unit] || (p.byUnit[c.unit] = { n: 0, qty: 0, kinds: { '处罚': 0, '整改': 0, '规劝': 0, '清收': 0 }, special: 0 });
         u.n += 1; u.qty += c.q || 0; u.kinds[c.k] = (u.kinds[c.k] || 0) + 1;
         if (c.spt) u.special += 1;
         if ((c.dt || '') > p.lastDate) p.lastDate = c.dt || '';
@@ -544,6 +544,7 @@
       { val: '处罚', label: '处罚', count: baseNoKind.filter((c) => c.k === '处罚').length },
       { val: '整改', label: '整改', count: baseNoKind.filter((c) => c.k === '整改').length },
       { val: '规劝', label: '规劝', count: baseNoKind.filter((c) => c.k === '规劝').length },
+      { val: '清收', label: '清收', count: baseNoKind.filter((c) => c.k === '清收').length },
     ];
     return { baseNoKind, kinds };
   }
@@ -894,6 +895,7 @@
         const d = p.byUnit[u];
         const k = d.kinds;
         const kinds = [`处罚 ${k['处罚'] || 0}`, `整改 ${k['整改'] || 0}`, `规劝 ${k['规劝'] || 0}`];
+        if (k['清收']) kinds.push(`清收 ${k['清收']}`);
         if (d.special) kinds.push(`费用酒专项 ${d.special}`);
         return `<div class="unit-card">
           <div class="u-name">${esc(u)}</div>
@@ -1234,7 +1236,7 @@
         ${verdictLine}
         ${histDates ? `<div class="cr-sub"><div class="cr-line"><b>本年度已登记记录</b>（${fmtInt(n0)} 条，限 ${esc(scopeName)}）：</div><div class="cr-pill-list">${histDates}</div></div>` : `<div class="cr-line" style="color:var(--muted);margin-top:6px">本年度「${esc(scopeName)}」暂无已登记记录，本次为第 1 次。</div>`}
         ${ruleBlock}
-        <div class="cr-tip">判定口径（《倒窜货管理办法》第七条）：按自然年度、<b>销售公司 × 事业部（产品线）</b>分别累计，同一经销商 / 门店跨公司、跨事业部的记录不合并计入；区域按被窜货（发现）大区判定，处罚、整改、规劝记录均计入累计。① 同一区域发现，数量达到 5 箱及以上认定；② 不同区域发现，达到 3 次及以上或累计数量达到 5 箱及以上认定。结果仅作制度辅助，请结合证据与审批。</div>
+        <div class="cr-tip">判定口径（《倒窜货管理办法》第七条）：按自然年度、<b>销售公司 × 事业部（产品线）</b>分别累计，同一经销商 / 门店跨公司、跨事业部的记录不合并计入；区域按被窜货（发现）大区判定，处罚、整改、规劝、清收记录均计入累计。① 同一区域发现，数量达到 5 箱及以上认定；② 不同区域发现，达到 3 次及以上或累计数量达到 5 箱及以上认定。结果仅作制度辅助，请结合证据与审批。</div>
       </div>
     </div>`;
     const slot = $('#c-result');
