@@ -264,6 +264,7 @@ h1, h2, h3, p { margin: 0; }
 .badge-k1 { color: var(--red); background: var(--red-bg); }
 .badge-k2 { color: var(--amber); background: var(--amber-bg); }
 .badge-k3 { color: var(--teal); background: var(--teal-bg); }
+.badge-k4 { color: #2f4d7c; background: #e6eef8; }
 .badge-soft { color: var(--ink-2); background: #f1eee5; font-weight: 400; }
 .badge-gold { color: #6d5316; background: var(--gold-100); }
 .badge-self { color: #445; background: #edf0f4; }
