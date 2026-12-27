@@ -9,7 +9,7 @@
 <meta name="format-detection" content="telephone=no">
 <title>市场督察部工作台账</title>
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="styles.css?v=20261227a">
+<link rel="stylesheet" href="styles.css?v=20261227c">
 </head>
 <body>
 
@@ -162,27 +162,27 @@
     <section id="tab-cases" class="tab-panel">
       <div class="filter-card" role="search">
         <div class="filter-row">
-          <label class="field">
+          <label class="field order-1">
             <span>公司</span>
             <select id="f-company"></select>
           </label>
-          <label class="field" id="f-unit-wrap" hidden>
+          <label class="field order-2" id="f-unit-wrap" hidden>
             <span>事业部</span>
             <select id="f-unit"></select>
           </label>
-          <label class="field">
+          <label class="field order-3">
             <span>角色</span>
             <select id="f-role"></select>
           </label>
-          <label class="field field-wide">
+          <label class="field field-wide order-5">
             <span>对象</span>
             <select id="f-person"></select>
           </label>
-          <label class="field">
+          <label class="field field-full order-4">
             <span>专项类型</span>
             <select id="f-special"></select>
           </label>
-          <label class="field field-grow">
+          <label class="field field-grow order-6">
             <span>关键词</span>
             <input id="f-q" type="search" placeholder="文号 / 商号 / 旧商号 / 负责人 / 门店 / 业务员 / 产品 / 区域" autocomplete="off">
           </label>
@@ -204,15 +204,15 @@
       <div class="filter-card">
         <div class="filter-row">
           <div class="seg" id="p-role" role="group" aria-label="对象角色"></div>
-          <label class="field">
+          <label class="field order-1">
             <span>事业部</span>
             <select id="p-unit"></select>
           </label>
-          <label class="field field-grow">
+          <label class="field field-grow order-3">
             <span>搜索对象</span>
             <input id="p-q" type="search" placeholder="商号 / 曾用商号 / 门店 / 姓名 / 负责人" autocomplete="off">
           </label>
-          <label class="field">
+          <label class="field order-2">
             <span>排序</span>
             <select id="p-sort">
               <option value="count">累计次数 ↓</option>
@@ -340,7 +340,7 @@
             <span>被处理人角色</span>
             <select id="v-f-role"></select>
           </label>
-          <label class="field">
+          <label class="field field-full">
             <span>处分 / 处理</span>
             <select id="v-f-level"></select>
           </label>
@@ -498,6 +498,6 @@
 <div id="toast" class="toast" hidden></div>
 
 <script src="pako.min.js"></script>
-<script src="app.js?v=20261227f"></script>
+<script src="app.js?v=20261227g"></script>
 </body>
 </html>
