@@ -357,7 +357,10 @@
     $('#hero-eyebrow').textContent = `${y} 年度 · 管理台账`;
     $('#hero-title').textContent = '倒窜货处理总览';
     if (meta) {
-      $('#hero-meta').innerHTML = `数据源：${esc(meta.sourceFile)}<br>依据《倒窜货管理办法》${esc(meta.policy.documentNumber)} · 更新 ${esc(fmtDateTime(meta.generatedAt))}`;
+      const histNote = meta.historicalSource && !['2026', '2027'].includes(String(y))
+        ? '<br>历史年度口径：原表单位为瓶，按 6 瓶/箱折算'
+        : '';
+      $('#hero-meta').innerHTML = `数据源：${esc(meta.sourceFile)}<br>依据《倒窜货管理办法》${esc(meta.policy.documentNumber)} · 更新 ${esc(fmtDateTime(meta.generatedAt))}${histNote}`;
     }
     const items = stats ? [
       { v: fmtInt(stats.cases), u: '条', l: '处理记录' },
@@ -532,7 +535,11 @@
   function collectCaseFilters() {
     const f = state.filters;
     const baseNoKind = state.cases.filter((c) => matchCase(c, { ...f, kind: '' }));
-    const kinds = [
+    const histYear = baseNoKind.length > 0 && baseNoKind.every((c) => c.h);
+    const kinds = histYear ? [
+      { val: '', label: '全部类型', count: baseNoKind.length },
+      { val: '登记', label: '历史登记', count: baseNoKind.length },
+    ] : [
       { val: '', label: '全部类型', count: baseNoKind.length },
       { val: '处罚', label: '处罚', count: baseNoKind.filter((c) => c.k === '处罚').length },
       { val: '整改', label: '整改', count: baseNoKind.filter((c) => c.k === '整改').length },
@@ -608,8 +615,8 @@
     const flow = `<div class="flow">${esc(c.sr || '—')}<span class="arrow">→</span>${esc(c.tr || '—')}</div>`;
     return `<tr class="row-main ${isOpen ? 'is-open' : ''}" data-i="${c.i}">
       <td class="doc-cell">
-        <div class="no">${esc(c.no || '文号未识别')}</div>
-        <div class="dt">${esc(c.dt || '日期未登记')} <span class="m-only">${kindBadge(c.k)}</span></div>
+        <div class="no">${c.h ? esc((state.year || '') + '年登记') : esc(c.no || '文号未识别')}</div>
+        <div class="dt">${c.h ? esc('原表第 ' + (c.sq || '—') + ' 行') : esc(c.dt || '日期未登记')} <span class="m-only">${kindBadge(c.k)}</span></div>
       </td>
       <td class="c-hide-m"><div class="cell-main" style="font-weight:400">${esc(c.co)}</div><div class="cell-sub">${esc(c.bu || c.cu || '未分事业部')}</div></td>
       <td class="c-hide-m">${kindBadge(c.k)}</td>
@@ -639,11 +646,11 @@
     const items = [
       ['公司', c.co], ['事业部 / 计算单元', c.bu || c.cu || '未分事业部'],
       ['处理类型', c.k], ['记录档位', c.ol || '—'],
-      ['发文日期', c.dt || '—'], ['发文文号', c.no || '—'],
+      ['发文日期', c.h ? '—（历史登记无发文日期）' : (c.dt || '—')], ['发文文号', c.h ? '—（历史登记无文号）' : (c.no || '—')],
       ['窜货源区域', c.sr || '—'], ['被窜货区域', c.tr || '—'],
       ['经销商', c.dn || '未登记'], ['经销商负责人', c.on || '—'],
       ['窜货门店', c.sn || (c.self ? '经销商自销（无下线门店）' : '—')], ['门店类型', c.st && c.st !== '/' ? c.st : '—'],
-      ['窜货数量', `${fmtQty(c.q)} 箱`], ['专项类型', c.spt ? `${c.spt}${c.sps ? ' · ' + c.sps : ''}${c.spr ? ' · ' + c.spr : ''}` : '—'],
+      ['窜货数量', `${fmtQty(c.q)} 箱${c.ob ? `（原表 ${fmtQty(c.ob)} 瓶，按 6 瓶/箱折算）` : ''}`], ['专项类型', c.spt ? `${c.spt}${c.sps ? ' · ' + c.sps : ''}${c.spr ? ' · ' + c.spr : ''}` : '—'],
     ];
     const grid = items.map(([k, v]) => `<div class="detail-item"><span>${esc(k)}</span><div>${esc(v)}</div></div>`).join('');
     return `<tr class="detail-row"><td colspan="8"><div class="detail-box">
@@ -927,7 +934,7 @@
     if (c.sn && !c.spt && !c.self) metaBits.push(`门店：${esc(c.sn)}`);
     const odBit = c.od ? `<div class="tl-meta" style="color:var(--amber)">原登记商号：${esc(c.od)}</div>` : '';
     return `<li class="tl-item">
-      <div class="tl-top">${esc(c.dt || '日期未登记')} ${kindBadge(c.k)} <span class="chip">${esc(c.bu || c.cu || '未分事业部')}</span><span>${esc(c.no || '')}</span></div>
+      <div class="tl-top">${c.h ? esc((state.year || '历史') + '年登记 · 第' + (c.sq || '—') + '行') : esc(c.dt || '日期未登记')} ${kindBadge(c.k)} <span class="chip">${esc(c.bu || c.cu || '未分事业部')}</span><span>${esc(c.no || '')}</span></div>
       <div class="tl-title">${esc((c.p || []).map(([n, q]) => `${n} × ${fmtQty(q)} 箱`).join('、') || '—')} · 共 ${fmtQty(c.q)} 箱 ${bits.join(' ')}</div>
       <div class="tl-meta">${esc(metaBits.join(' · '))}</div>
       ${odBit}
@@ -1783,7 +1790,7 @@
     }).join('');
     return `<tr class="row-main ${isOpen ? 'is-open' : ''}" data-vi="${c.i}">
       <td class="doc-cell">
-        <div class="no">${esc(c.documentNumber || '文号未识别')}</div>
+        <div class="no">${esc(c.documentNumber || '未记载文号')}</div>
         <div class="dt">${esc(c.documentDate || '日期未登记')}</div>
       </td>
       <td class="c-hide-m"><div class="cell-main" style="font-weight:400;white-space:nowrap">${esc(c.company || '未分销售公司')}</div><div class="cell-sub">序号 ${esc(c.sequence || '—')}</div></td>
