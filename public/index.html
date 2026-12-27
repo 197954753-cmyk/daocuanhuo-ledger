@@ -8,8 +8,9 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="format-detection" content="telephone=no">
 <title>市场督察部工作台账</title>
+<meta name="build" content="20261227j">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="styles.css?v=20261227d">
+<link rel="stylesheet" href="styles.css?v=20261227e">
 </head>
 <body>
 
@@ -32,10 +33,10 @@
       <div class="login-field">
         <input id="login-account" type="text" placeholder="请输入账号" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="账号">
         <input id="login-password" type="password" placeholder="请输入密码" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="密码">
-        <div class="login-hint">
-          <span>账号提示：本人工号</span>
-          <span>密码提示：电话号后 4 位 + 身份证后 4 位</span>
-          <span>不区分大小写</span>
+        <div class="login-hint" role="note" aria-label="登录提示">
+          <span>账号提示：<b>本人工号</b></span>
+          <span>密码提示：<b>电话号后 4 位 + 身份证后 4 位</b></span>
+          <span><b>不区分大小写</b></span>
         </div>
         <button type="submit" id="login-submit">进入台账</button>
       </div>
@@ -504,6 +505,6 @@
 <div id="toast" class="toast" hidden></div>
 
 <script src="pako.min.js"></script>
-<script src="app.js?v=20261227i"></script>
+<script src="app.js?v=20261227j"></script>
 </body>
 </html>
