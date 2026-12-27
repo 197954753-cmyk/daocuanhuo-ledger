@@ -2543,7 +2543,26 @@
   }
 
   /* ---------------- 启动 ---------------- */
+  const APP_BUILD = '20261227j';
+  /* 线上 HTML 更新后自动带版本参数重载，避免微信/浏览器缓存旧页面 */
+  async function ensureFreshBuild() {
+    try {
+      if (sessionStorage.getItem('dc_fresh_try')) return; // 每次会话只自动重载一次，避免死循环
+      const res = await fetch('index.html?t=' + Date.now(), { cache: 'no-store' });
+      if (!res.ok) return;
+      const html = await res.text();
+      const m = html.match(/name="build" content="([^"]+)"/);
+      if (m && m[1] && m[1] !== APP_BUILD) {
+        sessionStorage.setItem('dc_fresh_try', m[1]);
+        const u = new URL(location.href);
+        u.searchParams.set('v', m[1]);
+        location.replace(u.toString());
+      }
+    } catch (e) { /* 网络异常时忽略 */ }
+  }
+
   function boot() {
+    ensureFreshBuild();
     renderYearLabels();
     bindEvents();
     renderYearSwitch();
