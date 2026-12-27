@@ -7,7 +7,7 @@
   const ROLE_ORDER = ['dealer', 'store', 'salesperson', 'regional_manager'];
   const PAGE_CASES = 20;
   const PAGE_PEOPLE = 30;
-  const V_ROLE_ORDER = ['dealer', 'regional_manager', 'salesperson', 'management', 'executive', 'other'];
+  const V_ROLE_ORDER = ['dealer', 'salesperson', 'management', 'executive', 'other'];
   const LEVEL_LABELS = { 1: '通报批评', 2: '书面警告', 3: '降职（级）、降薪', 4: '辞退' };
   const PAGE_VCASES = 15;
   const PAGE_VPEOPLE = 30;
@@ -1380,9 +1380,12 @@
   };
   const vPersonMatchesRole = (p, role) => {
     if (!role) return true;
+    // 大区经理并入管理人员筛选（不再单列一项）
+    if (role === 'management') return !!p.isRegionalManager || (p.roleCategories || []).indexOf('management') !== -1;
     if (role === 'regional_manager') return !!p.isRegionalManager;
     return (p.roleCategories || []).indexOf(role) !== -1;
   };
+  const vRoleFilterLabel = (r) => (r === 'management' ? '管理人员（含大区经理）' : vRoleLabel(r));
 
   function resetVFilters() {
     state.vFilters = { company: '', role: '', level: '', q: '' };
@@ -1680,7 +1683,7 @@
     comp.value = f.company;
 
     const roleSel = $('#v-f-role');
-    roleSel.innerHTML = `<option value="">全部角色</option>` + V_ROLE_ORDER.map((r) => `<option value="${r}">${esc(vRoleLabel(r))}</option>`).join('');
+    roleSel.innerHTML = `<option value="">全部角色</option>` + V_ROLE_ORDER.map((r) => `<option value="${r}">${esc(vRoleFilterLabel(r))}</option>`).join('');
     roleSel.value = f.role;
 
     const levelSel = $('#v-f-level');
@@ -1709,7 +1712,8 @@
   function matchVCase(c, f) {
     if (f.company && c.company !== f.company) return false;
     if (f.role) {
-      if (f.role === 'regional_manager') { if (!c._rm) return false; }
+      if (f.role === 'management') { if (!c._cats.has('management') && !c._rm) return false; }
+      else if (f.role === 'regional_manager') { if (!c._rm) return false; }
       else if (!c._cats.has(f.role)) return false;
     }
     if (f.level !== '' && f.level != null) {
@@ -1761,7 +1765,8 @@
 
   function vChipMatched(x, f) {
     if (f.role) {
-      if (f.role === 'regional_manager') { if (!x.isRegionalManager) return false; }
+      if (f.role === 'management') { if (x.roleCategory !== 'management' && !x.isRegionalManager) return false; }
+      else if (f.role === 'regional_manager') { if (!x.isRegionalManager) return false; }
       else if (x.roleCategory !== f.role) return false;
     }
     if (f.level !== '' && f.level != null && Number(x.level) !== Number(f.level)) return false;
@@ -1855,7 +1860,7 @@
     V_ROLE_ORDER.forEach((r) => { counts[r] = base.filter((p) => vPersonMatchesRole(p, r)).length; });
     renderSeg($('#v-p-role'), [
       { val: '', label: '全部', count: counts[''] },
-      ...V_ROLE_ORDER.map((r) => ({ val: r, label: vRoleLabel(r), count: counts[r] })),
+      ...V_ROLE_ORDER.map((r) => ({ val: r, label: vRoleFilterLabel(r), count: counts[r] })),
     ], pf.role);
 
     let list = vPeopleFiltered(pf, true).slice();
@@ -1876,7 +1881,7 @@
     const slice = list.slice(start, start + PAGE_VPEOPLE);
 
     const parts = [];
-    if (pf.role) parts.push(vRoleLabel(pf.role));
+    if (pf.role) parts.push(vRoleFilterLabel(pf.role));
     if (pf.level !== '') parts.push(Number(pf.level) === 0 ? '其他处理' : LEVEL_LABELS[Number(pf.level)]);
     const dealerN = state.vPeople.filter((p) => p._isDealer).length;
     const scopeNote = !pf.role && !parts.length && dealerN ? `（员工 ${fmtInt(state.vPeople.length - dealerN)} · 经销商 ${fmtInt(dealerN)}）` : '';
