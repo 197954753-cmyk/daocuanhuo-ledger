@@ -1432,6 +1432,7 @@
       c.persons = c.persons || [];
       c._hay = norm([
         c.documentNumber, c.documentName, c.company, c.issue, c.decision, c.remark || '',
+        c.bu || '', c.region || '', c.area || '', c.violationKind || '', ...(c.stores || []),
         ...c.persons.map((x) => `${vName(x)} ${x.roleLabel} ${x.roleDetail || ''} ${x.result} ${x.levelLabel}`),
       ].join(' ')).toLowerCase();
       c._levels = new Set(c.persons.map((x) => Number(x.level) || 0));
@@ -1780,6 +1781,15 @@
     return !!(f.role || (f.level !== '' && f.level != null));
   }
 
+  function vCaseMetaLine(c) {
+    const bits = [];
+    if (c.bu) bits.push(c.bu);
+    if (c.region) bits.push(c.region);
+    if (c.area) bits.push(c.area);
+    if (c.violationKind) bits.push(c.violationKind);
+    return bits.join(' · ');
+  }
+
   function renderVCaseRow(c) {
     const f = state.vFilters;
     const isOpen = state.vOpenCase === c.i;
@@ -1788,17 +1798,20 @@
       const roleTxt = vEntryRole(x, '·');
       return `<button type="button" class="chip ${matched ? 'is-target' : ''}" data-vname="${esc(x.name)}" title="${esc(x.result || '')}"><span class="chip-role">${esc(roleTxt)}</span>${esc(vName(x))} ${vBadge(x.level, x.levelLabel)}</button>`;
     }).join('');
+    const storeChips = (c.stores || []).map((n) => `<span class="chip" title="线下门店（原表记载，未被列为被处理人）"><span class="chip-role">线下门店</span>${esc(n)}</span>`).join('');
+    const metaLine = vCaseMetaLine(c);
     return `<tr class="row-main ${isOpen ? 'is-open' : ''}" data-vi="${c.i}">
       <td class="doc-cell">
-        <div class="no">${esc(c.documentNumber || '未记载文号')}</div>
+        <div class="no">${c.h ? '历史台账 · 无文号' : esc(c.documentNumber || '未记载文号')}</div>
         <div class="dt">${esc(c.documentDate || '日期未登记')}</div>
       </td>
       <td class="c-hide-m"><div class="cell-main" style="font-weight:400;white-space:nowrap">${esc(c.company || '未分销售公司')}</div><div class="cell-sub">序号 ${esc(c.sequence || '—')}</div></td>
       <td class="c-td">
         <div class="v-title">${esc(c.documentName || '处理决定')}</div>
-        <div class="cell-sub" style="margin-top:4px">${esc(truncate(c.issue, 64))}</div>
+        ${metaLine ? `<div class="cell-sub" style="margin-top:2px">${esc(metaLine)}</div>` : ''}
+        <div class="cell-sub" style="margin-top:4px">${esc(truncate(c.issue, 72))}</div>
       </td>
-      <td class="c-td"><div class="chips">${chips || '<span class="v-empty-inline">未识别到被处理人</span>'}</div></td>
+      <td class="c-td"><div class="chips">${chips}${storeChips || ((!chips) ? '<span class="v-empty-inline">未识别到被处理人</span>' : '')}</div></td>
       <td class="c-td">${vMoneyHtml(c.fineTotal, c.compensationTotal)}</td>
       <td class="c-arrow"><span class="icon-btn expand-btn" aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></span></td>
     </tr>${isOpen ? renderVCaseDetailRow(c) : ''}`;
@@ -1821,22 +1834,29 @@
           ${x.nameInferred ? '<span class="chip badge-soft" title="原表姓名栏为空或为“/”，依据处理结果补全">姓名补全</span>' : ''}
           <span class="v-person-amt">${amtBits.join('')}</span>
         </div>
-        <div class="v-person-result">${esc(x.result || '未记载处理结果')}</div>
+        <div class="v-person-result">${esc(x.result || (c.h ? '原表未记载处理结果' : '未记载处理结果'))}</div>
         ${p ? '' : '<div class="v-rec-warn">未匹配到人员档案</div>'}
       </div>`;
     }).join('');
     const gridItems = [
       ['销售公司', c.company || '—'], ['原表序号', c.sequence || '—'],
-      ['文书名称', c.documentName || '—'], ['文号', c.documentNumber || '—'],
+      ['文书名称', c.documentName || '—'],
+      ['文号', c.documentNumber || (c.h ? '—（原表未记载文号）' : '—')],
       ['发文日期', c.documentDate || '—'], ['涉及人数', `${fmtInt((c.persons || []).length)} 人`],
-      ['罚款合计', `${fmtQty(c.fineTotal || 0)} 元`], ['退赔合计', `${fmtQty(c.compensationTotal || 0)} 元`],
+      ...(c.bu ? [['事业部', c.bu]] : []),
+      ...(c.region ? [['销售大区', c.region]] : []),
+      ...(c.area ? [['销售区域', c.area]] : []),
+      ...(c.violationKind ? [['违规类型', c.violationKind]] : []),
+      ['罚款合计', (c.h && !Number(c.fineTotal)) ? '—（原表未记载）' : `${fmtQty(c.fineTotal || 0)} 元`],
+      ['退赔合计', (c.h && !Number(c.compensationTotal)) ? '—（原表未记载）' : `${fmtQty(c.compensationTotal || 0)} 元`],
     ];
     const grid = gridItems.map(([k, v]) => `<div class="detail-item"><span>${esc(k)}</span><div>${esc(v)}</div></div>`).join('');
     return `<tr class="detail-row"><td colspan="6"><div class="detail-box">
       <div class="detail-grid">${grid}</div>
-      <div class="detail-section"><h4>违规违纪问题（原文）</h4><div class="decision-text">${esc(c.issue || '—')}</div></div>
-      <div class="detail-section"><h4>处理决定（原文）</h4><div class="decision-text">${esc(c.decision || '—')}</div></div>
-      <div class="detail-section"><h4>涉及人员及处理结果 <span style="font-weight:400;color:var(--muted)">（点击姓名查看累计档案与处分推算）</span></h4><div class="v-persons">${personsHtml || '<span class="v-empty-inline">未识别到人员记录</span>'}</div></div>
+      <div class="detail-section"><h4>违规违纪问题（原文${c.h ? ' · 原表记载' : ''}）</h4><div class="decision-text">${esc(c.issue || '—')}</div></div>
+      <div class="detail-section"><h4>处理决定（原文）</h4><div class="decision-text">${esc(c.decision || (c.h ? '—（原表未记载处理决定）' : '—'))}</div></div>
+      ${(c.stores && c.stores.length) ? `<div class="detail-section"><h4>线下门店（原表记载，未列为被处理人）</h4><div class="chips">${c.stores.map((n) => `<span class="chip">${esc(n)}</span>`).join('')}</div></div>` : ''}
+      <div class="detail-section"><h4>涉及人员及处理结果 <span style="font-weight:400;color:var(--muted)">（点击姓名查看累计档案与处分推算）</span></h4><div class="v-persons">${personsHtml || '<span class="v-empty-inline">原表未登记被处理人</span>'}</div></div>
       ${c.remark && c.remark !== '/' ? `<div class="detail-section"><h4>备注</h4><div class="decision-text">${esc(c.remark)}</div></div>` : ''}
       ${warnings.length ? `<div class="detail-section"><h4>数据校验提示</h4><ul class="warn-list">${warnings.map((w) => `<li>${esc(w)}</li>`).join('')}</ul></div>` : ''}
     </div></td></tr>`;
@@ -1954,7 +1974,7 @@
     return `<li class="tl-item">
       <div class="tl-top"><span>${esc(ev.date || '日期未登记')}</span>${vBadge(ev.level, ev.label)}<span class="chip">${esc(c.company || '')}</span><span>${esc(c.documentNumber || '')}</span></div>
       <div class="tl-title">${esc(c.documentName || '处理决定')}</div>
-      <div class="tl-meta">${roleBit ? `<b>${esc(roleBit)}：</b>` : ''}${esc(ev.result || '—')}</div>
+      <div class="tl-meta">${roleBit ? `<b>${esc(roleBit)}：</b>` : ''}${esc(ev.result || (c.h ? '原表未记载处理结果' : '—'))}</div>
       ${amt ? `<div class="tl-meta" style="color:var(--muted)">${esc(amt)}</div>` : ''}
       <button type="button" class="tl-link" data-vjump="${ev.i}" data-vname="${esc(p.name)}">查看案件详情 →</button>
     </li>`;
