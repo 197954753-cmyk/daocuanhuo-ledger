@@ -109,6 +109,16 @@ h1, h2, h3, p { margin: 0; }
 .login-field button:hover { filter: brightness(1.04); }
 .login-field button:active { transform: translateY(1px); }
 .login-field button:disabled { opacity: .6; cursor: default; }
+.login-hint {
+  display: flex; flex-direction: column; gap: 3px;
+  margin: -1px 0 2px; text-align: left; font-size: 12px; line-height: 1.6;
+  color: rgba(246, 239, 221, .52); letter-spacing: .02em;
+}
+.login-hint span { position: relative; padding-left: 13px; }
+.login-hint span::before {
+  content: ''; position: absolute; left: 2px; top: .72em;
+  width: 4px; height: 4px; border-radius: 50%; background: rgba(201, 169, 97, .66);
+}
 .login-error { min-height: 20px; margin-top: 12px; font-size: 13px; color: #f0a79b; }
 .login-foot {
   margin-top: 26px; display: flex; flex-direction: column; gap: 4px;
