@@ -142,6 +142,8 @@
       const [payload, vPayload] = await Promise.all([decodeEnv(env, password), decodeEnv(vEnv, password)]);
       initPayload(payload);
       initViolationPayload(vPayload);
+      try { localStorage.setItem('dc_data_year', String(payload.meta.year || '')); } catch (e) { /* ignore */ }
+      renderYearLabels();
       try { sessionStorage.setItem('dc_pw', password); } catch (e) { /* ignore */ }
       enterChooser();
     } catch (err) {
@@ -164,7 +166,30 @@
   function activeMeta() { return state.ledger === 'violation' ? state.vMeta : state.meta; }
   function activeYear() { return state.ledger === 'violation' ? state.vYear : state.year; }
 
+  function dataYearLabel(meta) {
+    const y = meta && meta.year ? String(meta.year) : '';
+    return y ? `${y} 年度` : '';
+  }
+  function savedDataYear() {
+    try {
+      const y = localStorage.getItem('dc_data_year');
+      return y && /^\d{4}$/.test(y) ? y : '';
+    } catch (e) { return ''; }
+  }
+  function renderYearLabels() {
+    const vTag = $('#choose-violation-year');
+    if (vTag && state.vPayload && state.vMeta) vTag.textContent = dataYearLabel(state.vMeta) || vTag.textContent;
+    const cTag = $('#choose-cross-year');
+    if (cTag && state.payload && state.meta) cTag.textContent = dataYearLabel(state.meta) || cTag.textContent;
+    const lTag = $('#login-year-tag');
+    if (lTag) {
+      const y = (state.meta && state.meta.year) || savedDataYear() || String(new Date().getFullYear());
+      lTag.textContent = `${y} 年度`;
+    }
+  }
+
   function renderChooser() {
+    renderYearLabels();
     const vStats = state.vPayload && state.vPayload.years ? (state.vPayload.years[String(state.vMeta.year)] || {}).stats : null;
     const cStats = state.payload && state.payload.years ? (state.payload.years[String(state.meta.year)] || {}).stats : null;
     const vEl = $('#choose-violation-stats');
@@ -251,6 +276,7 @@
     if (pw) { pw.value = ''; pw.focus(); }
     $('#login-error').textContent = '';
     renderYearSwitch();
+    renderYearLabels();
   }
 
   /* ---------------- 数据准备 ---------------- */
@@ -360,7 +386,7 @@
       const histNote = meta.historicalSource && !['2026', '2027'].includes(String(y))
         ? '<br>历史年度口径：原表单位为瓶，按 4 瓶/箱折算'
         : '';
-      $('#hero-meta').innerHTML = `数据源：${esc(meta.sourceFile)}<br>依据《倒窜货管理办法》${esc(meta.policy.documentNumber)} · 更新 ${esc(fmtDateTime(meta.generatedAt))}${histNote}`;
+      $('#hero-meta').innerHTML = `依据《倒窜货管理办法》${esc(meta.policy.documentNumber)} · 更新 ${esc(fmtDateTime(meta.generatedAt))}${histNote}`;
     }
     const items = stats ? [
       { v: fmtInt(stats.cases), u: '条', l: '处理记录' },
@@ -380,7 +406,7 @@
       </div>`).join('');
     const footer = $('#footer-source');
     if (footer && meta) {
-      footer.textContent = `${meta.org} ${meta.dept} · ${meta.ledger} · 数据源：${meta.sourceFile}（生成于 ${fmtDateTime(meta.generatedAt)}）`;
+      footer.textContent = `${meta.org} ${meta.dept} · ${meta.ledger} · 更新 ${fmtDateTime(meta.generatedAt)}`;
     }
   }
 
@@ -1604,7 +1630,7 @@
     $('#hero-eyebrow').textContent = `${y} 年度 · 违规违纪台账`;
     $('#hero-title').textContent = '违规违纪处理总览';
     if (meta) {
-      $('#hero-meta').innerHTML = `数据源：${esc(meta.sourceFile)}<br>依据《${esc(meta.policy.name)}》${esc(meta.policy.documentNumber)} · 更新 ${esc(fmtDateTime(meta.generatedAt))}`;
+      $('#hero-meta').innerHTML = `依据《${esc(meta.policy.name)}》${esc(meta.policy.documentNumber)} · 更新 ${esc(fmtDateTime(meta.generatedAt))}`;
     }
     const has = stats && Number(stats.cases) > 0;
     const items = has ? [
@@ -1625,7 +1651,7 @@
       </div>`).join('');
     const footer = $('#footer-source');
     if (footer && meta) {
-      footer.textContent = `${meta.org} ${meta.dept} · ${meta.ledger} · 数据源：${meta.sourceFile}（生成于 ${fmtDateTime(meta.generatedAt)}）`;
+      footer.textContent = `${meta.org} ${meta.dept} · ${meta.ledger} · 更新 ${fmtDateTime(meta.generatedAt)}`;
     }
   }
 
@@ -2487,6 +2513,7 @@
 
   /* ---------------- 启动 ---------------- */
   function boot() {
+    renderYearLabels();
     bindEvents();
     renderYearSwitch();
     let saved = '';
