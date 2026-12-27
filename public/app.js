@@ -718,7 +718,7 @@
     const units = allUnits();
     const unitSel = $('#p-unit');
     const curUnit = pf.unit;
-    unitSel.innerHTML = `<option value="">全部事业部 / 产品线</option>` + units.map((u) => `<option value="${esc(u)}">${esc(u)}</option>`).join('');
+    unitSel.innerHTML = `<option value="">全部事业部</option>` + units.map((u) => `<option value="${esc(u)}">${esc(u)}</option>`).join('');
     unitSel.value = units.includes(curUnit) ? curUnit : '';
     pf.unit = unitSel.value;
     $('#p-q').value = pf.q;
