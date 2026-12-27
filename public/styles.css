@@ -658,3 +658,155 @@ h1, h2, h3, p { margin: 0; }
 .calc-grid > .panel { min-width: 0; }
 .v-rule-card { overflow-x: auto; }
 .rec-card > #v-rec-out { min-width: 0; }
+
+/* ============ 移动端重排（微信内置浏览器 / 375 宽） ============ */
+@media (max-width: 860px) {
+  html, body { overflow-x: hidden; }
+
+  /* 顶栏：品牌 + 操作一行，年度单独一行 */
+  .topbar-inner {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    grid-template-areas: "brand switch lock" "years years years";
+    align-items: center;
+    column-gap: 7px;
+    row-gap: 9px;
+    height: auto;
+    min-height: 0;
+    padding: 10px 14px;
+  }
+  .brand { grid-area: brand; min-width: 0; gap: 8px; }
+  .brand-mark { flex: 0 0 auto; }
+  .brand-mark svg { display: block; width: 26px; height: 26px; }
+  .brand-text { min-width: 0; overflow: hidden; }
+  .brand-dept { display: none; }
+  .brand-title {
+    display: block;
+    font-size: 14.5px;
+    letter-spacing: .03em;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .topbar-right { display: contents; }
+  #switch-ledger-btn { grid-area: switch; height: 34px; padding: 0 8px; }
+  #lock-btn { grid-area: lock; height: 34px; padding: 0 8px; }
+  .year-switch { grid-area: years; display: flex; width: 100%; border-radius: 9px; }
+  .year-switch button { flex: 1 1 0; min-width: 0; height: 34px; padding: 0 4px; font-size: 12.5px; }
+
+  /* 头部概览：六项指标三列两行 */
+  .hero { padding-top: 16px; }
+  .hero-head { padding-bottom: 13px; gap: 6px; }
+  .hero-eyebrow { font-size: 11px; letter-spacing: .12em; margin-bottom: 5px; }
+  .hero-title { font-size: 20px; letter-spacing: .03em; }
+  .hero-meta { font-size: 11px; line-height: 1.65; color: rgba(246, 239, 221, .56); }
+  .hero-band { margin: 0; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .band-cell {
+    padding: 11px 8px 11px;
+    border-left: 1px solid rgba(246, 239, 221, .09);
+    border-top: 0;
+  }
+  .band-cell:first-child { padding-left: 2px; }
+  .band-cell:nth-child(3n + 1) { border-left: 0; padding-left: 2px; }
+  .band-cell:nth-child(n + 4) { border-top: 1px solid rgba(246, 239, 221, .09); padding-top: 12px; }
+  .band-value { font-size: clamp(15px, 4.5vw, 19px); letter-spacing: 0; }
+  .band-value small { font-size: 10.5px; margin-left: 1px; }
+  .band-label { font-size: 10.5px; margin-top: 4px; line-height: 1.35; }
+
+  /* 标签页：一屏放得下 */
+  .tabs-inner { gap: 2px; padding: 0 10px; justify-content: space-between; }
+  .tab { padding: 12px 8px 10px; font-size: 13px; letter-spacing: 0; flex: 0 0 auto; }
+  .tab.is-active::after { left: 8px; right: 8px; }
+
+  /* 筛选区：两列栅格，输入框触控友好 */
+  .main { padding-top: 12px; padding-bottom: 32px; }
+  .filter-card { padding: 14px 14px 12px; margin-bottom: 12px; border-radius: 12px; }
+  .filter-row {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    align-items: end;
+  }
+  .filter-row .field { min-width: 0; flex: none; width: 100%; }
+  .filter-row .field > span { font-size: 11.5px; margin-left: 1px; }
+  .filter-row .field-wide,
+  .filter-row .field-grow,
+  .filter-row .field-full { grid-column: 1 / -1; max-width: none; }
+  .filter-row .field.order-1 { order: 1; }
+  .filter-row .field.order-2 { order: 2; }
+  .filter-row .field.order-3 { order: 3; }
+  .filter-row .field.order-4 { order: 4; }
+  .filter-row .field.order-5 { order: 5; }
+  .filter-row .field.order-6 { order: 6; }
+  /* 事业部可见时，专项类型回到半宽与角色同排 */
+  .filter-row:has(#f-unit-wrap:not([hidden])) .field-full { grid-column: auto; }
+  .field select,
+  .field input[type="text"],
+  .field input[type="search"],
+  .field input[type="number"] { height: 40px; font-size: 15px; border-radius: 10px; padding: 0 12px; }
+  .field select { padding-right: 32px; background-position: right 12px center; }
+  .filter-row > .seg { grid-column: 1 / -1; }
+  .filter-row-2 {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+    margin-top: 12px;
+  }
+  .filter-summary { width: 100%; justify-content: space-between; gap: 10px; }
+  .count-text { font-size: 12px; }
+  .link-btn { font-size: 12.5px; padding: 6px 2px; }
+
+  /* 类型分段：等宽换行，不再横向滚动 */
+  .seg {
+    display: flex;
+    flex-wrap: wrap;
+    width: 100%;
+    max-width: 100%;
+    overflow: visible;
+    padding: 4px;
+    gap: 4px;
+    border-radius: 11px;
+  }
+  .seg button {
+    flex: 1 1 calc(33.333% - 4px);
+    min-width: 0;
+    height: 34px;
+    padding: 0 6px;
+    justify-content: center;
+    font-size: 12.5px;
+    border-radius: 8px;
+  }
+  .seg button em { font-size: 10.5px; }
+  /* 案件 / 对象卡片：展开箭头固定右上角 */
+  .data-table tbody tr.row-main { padding-right: 46px; }
+  .data-table tbody tr.row-main td.c-arrow {
+    position: absolute;
+    right: 8px;
+    top: 8px;
+    width: auto;
+    margin: 0;
+    padding: 0;
+  }
+  .data-table tbody tr.row-main td.c-arrow .icon-btn {
+    width: 32px;
+    height: 32px;
+    transform: none;
+    border: 1px solid var(--line-soft);
+    background: #fbfaf5;
+    border-radius: 9px;
+    color: var(--muted);
+  }
+  .data-table tbody tr.row-main td.c-arrow .expand-btn { transform: none; }
+  .data-table tbody tr.row-main.is-open td.c-arrow .icon-btn {
+    transform: none;
+    background: #f2efe6;
+  }
+  .doc-cell { padding-right: 0 !important; }
+}
+@media (max-width: 360px) {
+  .brand-title { font-size: 13.5px; }
+  .tab { font-size: 12.5px; padding: 11px 6px 9px; }
+  .band-value { font-size: 15px; }
+  .band-cell { padding-left: 6px; padding-right: 6px; }
+}
